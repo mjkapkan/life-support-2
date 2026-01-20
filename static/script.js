@@ -24,7 +24,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 x: {
                     type: 'time',
                     time: {
-                        unit: 'minute' // Will be updated dynamically
+                        unit: 'minute', // Will be updated dynamically
+                        parser: 'iso' // Data is already ISO format, no need for complex parsing
+                    },
+                    adapters: {
+                        date: {
+                            // Tell Chart.js that input timestamps are UTC
+                            // and it should display them in the local timezone.
+                            // This is handled by chartjs-adapter-date-fns and its options.
+                        }
                     },
                     title: {
                         display: true,
@@ -37,6 +45,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         text: 'Temperature (°C)'
                     }
                 }
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        title: function(context) {
+                            // Ensure tooltip title also displays in local time
+                            return new Date(context[0].parsed.x).toLocaleString();
+                        }
+                    }
+                }
             }
         }
     });
@@ -44,15 +62,11 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchTemperature() {
         try {
             const response = await fetch('/api/temperature');
-            // If the backend returns an error message in the JSON, display it.
-            // But don't treat a 200 OK with an error field as a hard HTTP error.
             if (!response.ok) {
-                 // For true HTTP errors (e.g., 404, 500 without JSON payload)
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             const data = await response.json();
             if (data && data.error) {
-                 // Backend returned 200 OK, but with an error message
                  throw new Error(data.error);
             }
             if (data && typeof data.temperature === 'number') {
@@ -71,34 +85,41 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function fetchAndRenderHistory() {
-        const selectedResolution = document.querySelector('input[name="resolution"]:checked').value;
-        const endTime = new Date();
+        const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
+        const endTime = new Date(); // Always current time
         let startTime = new Date();
+        let apiResolution = selectedFrontendResolution; // Default API resolution
 
-        switch (selectedResolution) {
-            case 'minute': // Last 60 minutes
+        // Determine startTime and API resolution based on frontend selection
+        switch (selectedFrontendResolution) {
+            case 'minute': // Last 60 minutes, 3-min granularity
                 startTime.setMinutes(endTime.getMinutes() - 60);
                 temperatureChart.options.scales.x.time.unit = 'minute';
+                apiResolution = 'minute'; // Backend will handle 3-min aggregation for 'minute'
                 break;
-            case 'hour': // Last 24 hours
+            case 'hour': // Last 24 hours, hour granularity
                 startTime.setHours(endTime.getHours() - 24);
                 temperatureChart.options.scales.x.time.unit = 'hour';
+                apiResolution = 'hour';
                 break;
-            case 'day': // Last 7 days
+            case 'day': // Last 7 days, hour granularity
                 startTime.setDate(endTime.getDate() - 7);
-                temperatureChart.options.scales.x.time.unit = 'day';
+                temperatureChart.options.scales.x.time.unit = 'hour'; // Chart unit is still 'hour' for daily view
+                apiResolution = 'hour'; // Backend aggregates by hour for this range
                 break;
-            case 'month': // Last month (approx 30 days)
-                startTime.setMonth(endTime.getMonth() - 1);
+            case 'month': // Last month (approx 30 days), day granularity
+                startTime.setMonth(endTime.getMonth() - 1); // Set to 1 month ago
                 temperatureChart.options.scales.x.time.unit = 'day';
+                apiResolution = 'day'; // Backend aggregates by day for this range
                 break;
-            default: // Default to last hour
+            default: // Default to last hour, minute granularity
                 startTime.setHours(endTime.getHours() - 1);
                 temperatureChart.options.scales.x.time.unit = 'minute';
+                apiResolution = 'minute';
         }
 
         // Ensure dates are sent as ISO strings (UTC)
-        const url = `/api/history?resolution=${selectedResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
+        const url = `/api/history?resolution=${apiResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
 
         try {
             const response = await fetch(url);
@@ -107,12 +128,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const historyData = await response.json();
             
-            // Check if backend returned an error message in JSON even with 200 OK
             if (historyData && historyData.error) {
                 throw new Error(historyData.error);
             }
 
-            const labels = historyData.map(d => new Date(d.timestamp * 1000));
+            const labels = historyData.map(d => new Date(d.timestamp * 1000)); // Timestamps are UTC
             const data = historyData.map(d => d.temperature);
 
             temperatureChart.data.labels = labels;
@@ -121,8 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error('Failed to fetch history data:', error);
-            // Display error in a user-friendly way if needed, e.g., on the chart itself.
-            // For now, just log to console.
+            // Optionally display an error message on the chart
         }
     }
 

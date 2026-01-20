@@ -61,7 +61,7 @@ func initializeSensor() error {
 
 // saveTemperatureToHistory appends the current reading to an hourly log file
 func saveTemperatureToHistory(temp float64) {
-	now := time.Now()
+	now := time.Now().UTC() // Save filenames based on UTC hour
 	filename := filepath.Join(historyDir, now.Format(historyFilenameLayout)+historyFileExt)
 	
 	// Format: unix_timestamp,temperature_celsius\n
@@ -88,7 +88,7 @@ func cleanupHistoryFiles() {
 		return
 	}
 
-	cutoff := time.Now().Add(-dataRetentionDuration)
+	cutoff := time.Now().Add(-dataRetentionDuration).UTC() // Compare in UTC
 
 	for _, file := range files {
 		if file.IsDir() {
@@ -96,11 +96,13 @@ func cleanupHistoryFiles() {
 		}
 		
 		filenameWithoutExt := strings.TrimSuffix(file.Name(), historyFileExt)
-		fileTime, err := time.Parse(historyFilenameLayout, filenameWithoutExt) // Use layout without extension
+		// Parse filenames as UTC
+		fileTime, err := time.Parse(historyFilenameLayout, filenameWithoutExt)
 		if err != nil {
 			log.Printf("Skipping unparseable history file %s: %v", file.Name(), err)
 			continue
 		}
+		fileTime = fileTime.In(time.UTC) // Ensure parsed time is UTC
 
 		if fileTime.Before(cutoff) {
 			path := filepath.Join(historyDir, file.Name())
@@ -150,7 +152,7 @@ func getTemperatureFromDigitemp() (float64, error) {
 func temperatureUpdater() {
 	updateTemp() // Run once immediately
 
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(10 * time.Second) // Increased interval to 10s
 	defer ticker.Stop()
 
 	for range ticker.C {
@@ -178,21 +180,38 @@ func updateTemp() {
 // readHistoryData reads historical temperature data for a given time range and resolution
 func readHistoryData(startTime, endTime time.Time, resolution string) ([]TemperatureData, error) {
 	var data []TemperatureData
-	log.Printf("readHistoryData: Querying from %s to %s with resolution %s", startTime.Local(), endTime.Local(), resolution)
+	// Force all times to UTC for consistency in logging and processing
+	startTimeUTC := startTime.UTC()
+	endTimeUTC := endTime.UTC()
+	log.Printf("readHistoryData: Querying from %s to %s (UTC) with resolution %s", startTimeUTC, endTimeUTC, resolution)
 
-	// Start from the earliest hour relevant for startTime
-	// Use startTime.Local() to ensure consistent timezone operations
-	currentHour := time.Date(startTime.Year(), startTime.Month(), startTime.Day(), startTime.Hour(), 0, 0, 0, startTime.Location())
+	// Determine aggregation duration based on resolution
+	var aggDuration time.Duration
+	switch resolution {
+	case "minute": // Frontend sends "minute", backend aggregates by 3 minutes
+		aggDuration = 3 * time.Minute
+	case "hour": // Frontend sends "hour", backend aggregates by 1 hour
+		aggDuration = 1 * time.Hour
+	case "day": // Frontend sends "day" for month view, backend aggregates by 1 day
+		aggDuration = 24 * time.Hour
+	default: // Default to 3 minutes for robustness
+		aggDuration = 3 * time.Minute
+	}
+	log.Printf("readHistoryData: Aggregating with %s duration", aggDuration)
+
+
+	// Start from the earliest hour relevant for startTime (in UTC)
+	currentFileHourUTC := time.Date(startTimeUTC.Year(), startTimeUTC.Month(), startTimeUTC.Day(), startTimeUTC.Hour(), 0, 0, 0, time.UTC)
 	
 	filesRead := 0
 	entriesFound := 0
 
-	for !currentHour.After(endTime) {
-		filename := filepath.Join(historyDir, currentHour.Format(historyFilenameLayout)+historyFileExt)
+	for !currentFileHourUTC.After(endTimeUTC) {
+		filename := filepath.Join(historyDir, currentFileHourUTC.Format(historyFilenameLayout)+historyFileExt)
 		content, err := os.ReadFile(filename) 
 		if err != nil {
 			if os.IsNotExist(err) {
-				currentHour = currentHour.Add(1 * time.Hour)
+				currentFileHourUTC = currentFileHourUTC.Add(1 * time.Hour)
 				continue
 			}
 			log.Printf("Error reading history file %s: %v", filename, err)
@@ -222,10 +241,10 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 				continue
 			}
 
-			entryTime := time.Unix(timestamp, 0).In(startTime.Location()) // Convert to local time for comparison
+			entryTimeUTC := time.Unix(timestamp, 0).UTC() // Keep entryTime in UTC
 			
-			// Only include entries within the requested time range
-			if (entryTime.After(startTime) || entryTime.Equal(startTime)) && (entryTime.Before(endTime) || entryTime.Equal(endTime)) {
+			// Only include entries within the requested time range (all in UTC)
+			if (entryTimeUTC.After(startTimeUTC) || entryTimeUTC.Equal(startTimeUTC)) && (entryTimeUTC.Before(endTimeUTC) || entryTimeUTC.Equal(endTimeUTC)) {
 				data = append(data, TemperatureData{
 					Temperature: temp,
 					Timestamp:   timestamp,
@@ -233,7 +252,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 				entriesFound++
 			}
 		}
-		currentHour = currentHour.Add(1 * time.Hour)
+		currentFileHourUTC = currentFileHourUTC.Add(1 * time.Hour)
 	}
 	log.Printf("readHistoryData: Read %d files, found %d raw entries within range.", filesRead, entriesFound)
 
@@ -249,49 +268,31 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 		return data[i].Timestamp < data[j].Timestamp
 	})
 
-	var currentGroupStartTime time.Time 
+	var currentGroupStartTimeUTC time.Time 
 	var sumTemp float64
 	var count int
 
 	// Process the first entry to initialize the first group
-	currentGroupStartTime = time.Unix(data[0].Timestamp, 0).In(startTime.Location()) 
-	switch resolution { 
-	case "minute":
-		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-	case "hour":
-		currentGroupStartTime = currentGroupStartTime.Truncate(time.Hour)
-	case "day":
-		currentGroupStartTime = currentGroupStartTime.Truncate(24 * time.Hour)
-	default:
-		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-	}
+	currentGroupStartTimeUTC = time.Unix(data[0].Timestamp, 0).UTC()
+	currentGroupStartTimeUTC = currentGroupStartTimeUTC.Truncate(aggDuration) // Truncate first entry based on aggDuration
+	
 	sumTemp = data[0].Temperature
 	count = 1
 
 	for i := 1; i < len(data); i++ { 
 		entry := data[i]
-		entryTime := time.Unix(entry.Timestamp, 0).In(startTime.Location()) 
+		entryTimeUTC := time.Unix(entry.Timestamp, 0).UTC()
 		
-		var entryGroupStartTime time.Time
-		switch resolution {
-		case "minute":
-			entryGroupStartTime = entryTime.Truncate(time.Minute)
-		case "hour":
-			entryGroupStartTime = entryTime.Truncate(time.Hour)
-		case "day":
-			entryGroupStartTime = entryTime.Truncate(24 * time.Hour)
-		default:
-			entryGroupStartTime = entryTime.Truncate(time.Minute)
-		}
+		entryGroupStartTimeUTC := entryTimeUTC.Truncate(aggDuration)
 
-		if !entryGroupStartTime.Equal(currentGroupStartTime) { 
+		if !entryGroupStartTimeUTC.Equal(currentGroupStartTimeUTC) { 
 			aggregatedData = append(aggregatedData, TemperatureData{
 				Temperature: sumTemp / float64(count),
-				Timestamp:   currentGroupStartTime.Unix(),
+				Timestamp:   currentGroupStartTimeUTC.Unix(),
 			})
 			sumTemp = 0
 			count = 0
-			currentGroupStartTime = entryGroupStartTime
+			currentGroupStartTimeUTC = entryGroupStartTimeUTC
 		}
 		sumTemp += entry.Temperature
 		count++
@@ -301,7 +302,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 	if count > 0 {
 		aggregatedData = append(aggregatedData, TemperatureData{
 			Temperature: sumTemp / float64(count),
-			Timestamp:   currentGroupStartTime.Unix(),
+			Timestamp:   currentGroupStartTimeUTC.Unix(),
 		})
 	}
 	log.Printf("readHistoryData: Returning %d aggregated entries.", len(aggregatedData))
@@ -339,21 +340,36 @@ func historyHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	// Parse query parameters for time range and resolution
-	endTime := time.Now()
+	endTime := time.Now().UTC() // Always work in UTC
 	startTime := endTime.Add(-1 * time.Hour) // Default to last hour
-	resolution := "minute"
+
+	resolution := "minute" // Default resolution
 
 	if res := r.URL.Query().Get("resolution"); res != "" {
 		resolution = res
 	}
+
+	// Set default start times based on resolution
+	switch resolution {
+	case "minute": // Last 60 minutes
+		startTime = endTime.Add(-60 * time.Minute).UTC()
+	case "hour": // Last 24 hours
+		startTime = endTime.Add(-24 * time.Hour).UTC()
+	case "day": // Last 7 days (frontend sends resolution=hour for this)
+		startTime = endTime.Add(-7 * 24 * time.Hour).UTC()
+	case "month": // Last month (frontend sends resolution=day for this)
+		startTime = endTime.AddDate(0, -1, 0).UTC()
+	}
+
+
 	if start := r.URL.Query().Get("start"); start != "" {
 		if t, err := time.Parse(time.RFC3339, start); err == nil {
-			startTime = t
+			startTime = t.UTC() // Ensure parsed start time is UTC
 		}
 	}
 	if end := r.URL.Query().Get("end"); end != "" {
 		if t, err := time.Parse(time.RFC3339, end); err == nil {
-			endTime = t
+			endTime = t.UTC() // Ensure parsed end time is UTC
 		}
 	}
 
