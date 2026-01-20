@@ -23,7 +23,7 @@ const (
 	historyFilenameLayout = "2006-01-02-15" // For parsing, without .log
 	historyFileExt        = ".log"
 	cleanupInterval       = 1 * time.Hour
-	dataRetentionDuration = 7 * 24 * time.Hour // 1 week
+	dataRetentionDuration = 365 * 24 * time.Hour // Retain data for 1 year
 )
 
 type TemperatureData struct {
@@ -117,13 +117,12 @@ func cleanupHistoryFiles() {
 }
 
 func getTemperatureFromDigitemp() (float64, error) {
-	// Set timeout to prevent hanging
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// Increased timeout to allow for multiple samples
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 
-	// Command: digitemp_DS9097 -a -q -s /dev/ttyUSB0
-	// Relies on the config file created by initializeSensor() in the current dir.
-	cmd := exec.CommandContext(ctx, "digitemp_DS9097", "-a", "-q", "-s", "/dev/ttyUSB0")
+	// Use -n 5 to take 5 samples for averaging
+	cmd := exec.CommandContext(ctx, "digitemp_DS9097", "-a", "-q", "-s", "/dev/ttyUSB0", "-n", "5")
 	cmd.Env = os.Environ()
 
 	output, err := cmd.CombinedOutput()
@@ -133,20 +132,34 @@ func getTemperatureFromDigitemp() (float64, error) {
 		return 0, fmt.Errorf("cmd failed: %w, output: %s", err, outputStr)
 	}
 
-	// Parse the output
-	matches := tempRegex.FindStringSubmatch(outputStr)
-	if len(matches) < 2 {
-		log.Printf("Debug - Raw Output: %q", outputStr) // Keep for debugging if parsing fails
-		return 0, fmt.Errorf("output did not contain 'C:' temperature data")
+	lines := strings.Split(strings.TrimSpace(outputStr), "\n")
+	var totalTemp float64
+	var numSamples int
+
+	for _, line := range lines {
+		matches := tempRegex.FindStringSubmatch(line)
+		if len(matches) < 2 {
+			log.Printf("Debug - Skipping unparseable line: %q", line)
+			continue
+		}
+		tempStr := matches[1]
+		temp, err := strconv.ParseFloat(tempStr, 64)
+		if err != nil {
+			log.Printf("Debug - Failed to parse float from line: %q, error: %v", line, err)
+			continue
+		}
+		totalTemp += temp
+		numSamples++
 	}
 
-	tempStr := matches[1]
-	temp, err := strconv.ParseFloat(tempStr, 64)
-	if err != nil {
-		return 0, fmt.Errorf("failed to parse float '%s': %w", tempStr, err)
+	if numSamples == 0 {
+		return 0, fmt.Errorf("no valid temperature samples found in digitemp output: %q", outputStr)
 	}
 
-	return temp, nil
+	averageTemp := totalTemp / float64(numSamples)
+	log.Printf("Calculated average temperature %.2f°C from %d samples", averageTemp, numSamples)
+
+	return averageTemp, nil
 }
 
 func temperatureUpdater() {
