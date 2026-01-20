@@ -42,37 +42,47 @@
 <body>
     <div class="container text-center">
         <h1 class="mb-4">Current Temperature</h1>
-        <div class="card card-temperature p-4 mb-4">
+        <div class="card-temperature p-4 mb-4">
             <p class="temperature-value" id="temperatureDisplay">--.-</p>
             <p class="unit">°C</p>
         </div>
         <p class="text-muted" id="lastUpdated">Last updated: Never</p>
 
         <h2 class="mt-5 mb-3">Temperature History</h2>
-        <div class="d-flex justify-content-center mb-3">
-            <div class="btn-group" role="group" aria-label="Resolution selector">
+        <div class="d-flex flex-column flex-md-row justify-content-center align-items-center mb-3">
+            <div class="btn-group my-1 my-md-0" role="group" aria-label="Resolution selector">
                 <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" autocomplete="off" checked>
-                <label class="btn btn-outline-primary" for="resMinute">Minute</label>
+                <label class="btn btn-outline-primary" for="resMinute">Last hour</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resHour" value="hour" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resHour">Hour</label>
+                <label class="btn btn-outline-primary" for="resHour">Today</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resDay" value="day" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resDay">Day</label>
+                <label class="btn btn-outline-primary" for="resDay">Last 7 days</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resMonth" value="month" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resMonth">Month</label>
+                <label class="btn btn-outline-primary" for="resMonth">Last month</label>
             </div>
+            
+            <button class="btn btn-secondary my-1 my-md-0 ms-md-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDateRange" aria-expanded="false" aria-controls="collapseDateRange">
+                Custom Range
+            </button>
         </div>
 
-        <div class="d-flex justify-content-center align-items-center mb-3">
-            <label for="startDate" class="form-label me-2 mb-0">From:</label>
-            <input type="datetime-local" id="startDate" class="form-control me-3" style="width: auto;">
+        <div class="collapse mb-3" id="collapseDateRange">
+            <div class="d-flex flex-column flex-md-row justify-content-center align-items-center">
+                <div class="d-flex align-items-center my-1 w-100 w-md-auto">
+                    <label for="startDate" class="form-label me-2 mb-0">From:</label>
+                    <input type="datetime-local" id="startDate" class="form-control" style="width: auto;">
+                </div>
 
-            <label for="endDate" class="form-label me-2 mb-0">To:</label>
-            <input type="datetime-local" id="endDate" class="form-control me-3" style="width: auto;">
-            
-            <button id="applyDateRange" class="btn btn-primary">Apply</button>
+                <div class="d-flex align-items-center my-1 w-100 w-md-auto ms-md-3">
+                    <label for="endDate" class="form-label me-2 mb-0">To:</label>
+                    <input type="datetime-local" id="endDate" class="form-control" style="width: auto;">
+                </div>
+                
+                <button id="applyDateRange" class="btn btn-primary my-1 ms-md-3">Apply Range</button>
+            </div>
         </div>
         
         <div class="chart-container">
