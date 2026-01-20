@@ -1,0 +1,14 @@
+# Go binaries
+temp-sensor-app
+
+# History data directory
+history/
+
+# Log files
+*.log
+
+# Go module cache and build artifacts
+.cache/
+*.out
+go.mod
+go.sum
