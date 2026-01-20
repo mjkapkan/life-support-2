@@ -44,10 +44,17 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchTemperature() {
         try {
             const response = await fetch('/api/temperature');
+            // If the backend returns an error message in the JSON, display it.
+            // But don't treat a 200 OK with an error field as a hard HTTP error.
             if (!response.ok) {
+                 // For true HTTP errors (e.g., 404, 500 without JSON payload)
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             const data = await response.json();
+            if (data && data.error) {
+                 // Backend returned 200 OK, but with an error message
+                 throw new Error(data.error);
+            }
             if (data && typeof data.temperature === 'number') {
                 temperatureDisplay.textContent = data.temperature.toFixed(1);
                 lastUpdatedDisplay.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
@@ -59,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Failed to fetch current temperature:', error);
             temperatureDisplay.textContent = 'Err';
             temperatureDisplay.classList.add('text-danger');
-            lastUpdatedDisplay.textContent = `Last updated: ${new Date().toLocaleTimeString()} (Error)`;
+            lastUpdatedDisplay.textContent = `Last updated: ${new Date().toLocaleTimeString()} (Error: ${error.message})`;
         }
     }
 
@@ -69,23 +76,28 @@ document.addEventListener('DOMContentLoaded', () => {
         let startTime = new Date();
 
         switch (selectedResolution) {
-            case 'minute':
-                startTime.setHours(endTime.getHours() - 1); // Last hour for minute resolution
+            case 'minute': // Last 60 minutes
+                startTime.setMinutes(endTime.getMinutes() - 60);
                 temperatureChart.options.scales.x.time.unit = 'minute';
                 break;
-            case 'hour':
-                startTime.setDate(endTime.getDate() - 7); // Last 7 days for hour resolution
+            case 'hour': // Last 24 hours
+                startTime.setHours(endTime.getHours() - 24);
                 temperatureChart.options.scales.x.time.unit = 'hour';
                 break;
-            case 'day':
-                startTime.setMonth(endTime.getMonth() - 1); // Last month for day resolution
+            case 'day': // Last 7 days
+                startTime.setDate(endTime.getDate() - 7);
                 temperatureChart.options.scales.x.time.unit = 'day';
                 break;
-            default:
+            case 'month': // Last month (approx 30 days)
+                startTime.setMonth(endTime.getMonth() - 1);
+                temperatureChart.options.scales.x.time.unit = 'day';
+                break;
+            default: // Default to last hour
                 startTime.setHours(endTime.getHours() - 1);
                 temperatureChart.options.scales.x.time.unit = 'minute';
         }
 
+        // Ensure dates are sent as ISO strings (UTC)
         const url = `/api/history?resolution=${selectedResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
 
         try {
@@ -95,6 +107,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const historyData = await response.json();
             
+            // Check if backend returned an error message in JSON even with 200 OK
+            if (historyData && historyData.error) {
+                throw new Error(historyData.error);
+            }
+
             const labels = historyData.map(d => new Date(d.timestamp * 1000));
             const data = historyData.map(d => d.temperature);
 
@@ -104,16 +121,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error('Failed to fetch history data:', error);
-            // Optionally display an error message on the chart
+            // Display error in a user-friendly way if needed, e.g., on the chart itself.
+            // For now, just log to console.
         }
     }
 
     // Initial fetch for current temperature and history
     fetchTemperature();
-    fetchAndRenderHistory();
+    fetchAndRenderHistory(); // Call once immediately
 
-    // Fetch current temperature every 5 seconds
-    setInterval(fetchTemperature, 5000);
+    // Fetch current temperature every 10 seconds (matches backend ticker)
+    setInterval(fetchTemperature, 10000);
     // Fetch and render history every 30 seconds
     setInterval(fetchAndRenderHistory, 30000);
 
