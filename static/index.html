@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -10,7 +10,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     
     <style>
+        /* --- CSS VARIABLES & THEMING --- */
         :root {
+            /* Light Mode (Default) */
             --bg-color: #f2f2f7;
             --card-bg: #ffffff;
             --text-primary: #1c1c1e;
@@ -20,41 +22,50 @@
             --danger-color: #ff3b30;
             --shadow: 0 4px 20px rgba(0,0,0,0.05);
             --radius: 20px;
+            --chart-grid: rgba(0, 0, 0, 0.05);
+            --chart-text: #8e8e93;
+            --chart-tooltip-bg: #ffffff;
+            --chart-tooltip-text: #000000;
         }
 
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg-color: #000000;
-                --card-bg: #1c1c1e;
-                --text-primary: #ffffff;
-                --text-secondary: #98989d;
-                --shadow: 0 4px 20px rgba(0,0,0,0.3);
-            }
+        [data-theme="dark"] {
+            /* Dark Mode Overrides */
+            --bg-color: #000000;
+            --card-bg: #1c1c1e;
+            --text-primary: #ffffff;
+            --text-secondary: #98989d;
+            --accent-color: #0a84ff; 
+            --accent-bg: rgba(10, 132, 255, 0.2);
+            --shadow: 0 4px 20px rgba(0,0,0,0.3);
+            --chart-grid: rgba(255, 255, 255, 0.1);
+            --chart-text: #98989d;
+            --chart-tooltip-bg: #2c2c2e;
+            --chart-tooltip-text: #ffffff;
         }
 
         body {
             background-color: var(--bg-color);
             color: var(--text-primary);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            transition: background-color 0.3s ease;
+            transition: background-color 0.3s ease, color 0.3s ease;
         }
 
         .container {
-            max-width: 600px; /* Constrain width on tablets/desktop for mobile-app feel */
+            max-width: 600px;
             padding: 20px;
         }
 
+        /* --- UI COMPONENTS --- */
+        
         /* Hero Card */
         .card-temperature {
             background-color: var(--card-bg);
             border-radius: var(--radius);
-            border: none;
             box-shadow: var(--shadow);
             padding: 30px 20px;
             text-align: center;
             margin-bottom: 25px;
-            position: relative;
-            overflow: hidden;
+            transition: background-color 0.3s ease, box-shadow 0.3s ease;
         }
 
         .temp-wrapper {
@@ -72,6 +83,7 @@
             background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
+            transition: all 0.3s ease;
         }
 
         .unit {
@@ -89,13 +101,14 @@
             display: block;
         }
 
-        /* Controls Section */
+        /* Controls Wrapper */
         .controls-wrapper {
             background-color: var(--card-bg);
             border-radius: var(--radius);
             padding: 15px;
             box-shadow: var(--shadow);
             margin-bottom: 25px;
+            transition: background-color 0.3s ease;
         }
 
         .section-title {
@@ -105,13 +118,14 @@
             padding-left: 5px;
         }
 
-        /* Segmented Control (iOS Style) */
+        /* Segmented Control */
         .resolution-selector {
             background-color: var(--bg-color);
             padding: 4px;
             border-radius: 12px;
             display: flex;
             margin-bottom: 15px;
+            transition: background-color 0.3s ease;
         }
 
         .btn-check + .btn-segment {
@@ -132,7 +146,7 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.1);
         }
 
-        /* Advanced Filters */
+        /* Form Inputs */
         .filter-toggle {
             color: var(--accent-color);
             font-size: 0.9rem;
@@ -148,6 +162,7 @@
             border-radius: 12px;
             padding: 15px;
             margin-top: 15px;
+            transition: background-color 0.3s ease;
         }
         
         .form-control {
@@ -162,15 +177,32 @@
             box-shadow: 0 0 0 2px var(--accent-bg);
         }
 
+        /* Theme Toggle Button */
+        .btn-theme-toggle {
+            background-color: var(--card-bg);
+            color: var(--text-primary);
+            border: none;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--shadow);
+            transition: transform 0.2s ease, background-color 0.3s ease;
+        }
+        .btn-theme-toggle:active {
+            transform: scale(0.9);
+        }
+
         /* Chart */
         .chart-wrapper {
             position: relative;
-            height: 35vh; /* Responsive height */
+            height: 35vh;
             min-height: 250px;
             width: 100%;
         }
 
-        /* Error State */
         .text-danger { color: var(--danger-color) !important; -webkit-text-fill-color: var(--danger-color) !important; }
     </style>
 </head>
@@ -179,8 +211,14 @@
         
         <!-- Header -->
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h1 class="h4 fw-bold m-0">Sensor 01</h1>
-            <div id="connectionStatus" class="badge bg-success bg-opacity-10 text-success rounded-pill px-3">Live</div>
+            <div>
+                <h1 class="h4 fw-bold m-0">Sensor 01</h1>
+                <div id="connectionStatus" class="badge bg-success bg-opacity-10 text-success rounded-pill px-2 mt-1" style="font-weight: 500; font-size: 0.75rem;">Live</div>
+            </div>
+            <!-- Theme Toggle -->
+            <button id="themeToggle" class="btn-theme-toggle" aria-label="Toggle Dark Mode">
+                <i class="bi bi-moon-stars-fill" id="themeIcon"></i>
+            </button>
         </div>
 
         <!-- Main Temperature Card -->
@@ -197,13 +235,12 @@
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <div class="section-title m-0">History</div>
                 <a class="filter-toggle" data-bs-toggle="collapse" href="#customDateCollapse" role="button" aria-expanded="false">
-                    <i class="bi bi-calendar3 me-1"></i> Custom Range
+                    <i class="bi bi-calendar3 me-1"></i> Range
                 </a>
             </div>
 
-            <!-- Resolution Selector (Segmented Control) -->
+            <!-- Resolution Selector -->
             <div class="resolution-selector" role="group">
-                <!-- Mapped IDs to original Logic, changed labels for mobile brevity -->
                 <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" checked>
                 <label class="btn btn-segment" for="resMinute">1H</label>
 
@@ -246,7 +283,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     
-    <!-- Link to the JS logic below -->
+    <!-- Application Logic -->
     <script src="/script.js"></script>
 </body>
 </html>
