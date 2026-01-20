@@ -64,6 +64,17 @@
                 <label class="btn btn-outline-primary" for="resMonth">Month</label>
             </div>
         </div>
+
+        <div class="d-flex justify-content-center align-items-center mb-3">
+            <label for="startDate" class="form-label me-2 mb-0">From:</label>
+            <input type="datetime-local" id="startDate" class="form-control me-3" style="width: auto;">
+
+            <label for="endDate" class="form-label me-2 mb-0">To:</label>
+            <input type="datetime-local" id="endDate" class="form-control me-3" style="width: auto;">
+            
+            <button id="applyDateRange" class="btn btn-primary">Apply</button>
+        </div>
+        
         <div class="chart-container">
             <canvas id="temperatureChart"></canvas>
         </div>

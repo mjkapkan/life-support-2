@@ -2,6 +2,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const temperatureDisplay = document.getElementById('temperatureDisplay');
     const lastUpdatedDisplay = document.getElementById('lastUpdated');
     const resolutionRadios = document.querySelectorAll('input[name="resolution"]');
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    const applyDateRangeButton = document.getElementById('applyDateRange');
 
     // Chart.js setup
     const ctx = document.getElementById('temperatureChart').getContext('2d');
@@ -29,9 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                     adapters: {
                         date: {
-                            // Tell Chart.js that input timestamps are UTC.
-                            // Chart.js will then convert them to the user's local timezone for display.
-                            zone: 'UTC' // This makes Chart.js interpret incoming data as UTC
+                            zone: 'UTC' 
                         }
                     },
                     title: {
@@ -50,7 +51,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 tooltip: {
                     callbacks: {
                         title: function(context) {
-                            // Ensure tooltip title also displays in local time
                             return new Date(context[0].parsed.x).toLocaleString();
                         }
                     }
@@ -84,39 +84,70 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function fetchAndRenderHistory() {
-        const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
-        const endTime = new Date(); // Always current time
-        let startTime = new Date();
-        let apiResolution = selectedFrontendResolution; // Default API resolution for granularity
-        let chartTimeUnit = 'minute'; // Default Chart.js display unit
+    async function fetchAndRenderHistory(fromResolutionButton = false) { // Add new parameter
+        let startTime;
+        let endTime;
+        let apiResolution;
+        let chartTimeUnit;
 
-        // Determine startTime, API resolution, and Chart.js unit based on frontend selection
-        switch (selectedFrontendResolution) {
-            case 'minute': // Last 60 minutes, 3-min granularity
-                startTime.setMinutes(endTime.getMinutes() - 60);
-                chartTimeUnit = 'minute';
-                apiResolution = 'minute'; // Backend will handle 3-min aggregation for 'minute'
-                break;
-            case 'hour': // Last 24 hours, minute granularity
-                startTime.setHours(endTime.getHours() - 24);
-                chartTimeUnit = 'minute'; // Chart unit for hour view is still minute
-                apiResolution = 'minute'; // Backend aggregates by 3 minutes for this range
-                break;
-            case 'day': // Last 7 days, hour granularity
-                startTime.setDate(endTime.getDate() - 7);
-                chartTimeUnit = 'hour';
-                apiResolution = 'hour'; // Backend aggregates by hour for this range
-                break;
-            case 'month': // Last month (approx 30 days), day granularity
-                startTime.setMonth(endTime.getMonth() - 1); // Set to 1 month ago
-                chartTimeUnit = 'day';
-                apiResolution = 'day'; // Backend aggregates by day for this range
-                break;
-            default: // Default to last hour, minute granularity
-                startTime.setHours(endTime.getHours() - 1);
-                chartTimeUnit = 'minute';
-                apiResolution = 'minute';
+        // If a resolution button was clicked, clear custom range inputs
+        if (fromResolutionButton) {
+            startDateInput.value = '';
+            endDateInput.value = '';
+        }
+
+        // Check if custom date range is provided
+        if (startDateInput.value && endDateInput.value) {
+            startTime = new Date(startDateInput.value);
+            endTime = new Date(endDateInput.value);
+            
+            // When custom range is used, API resolution is determined by the selected radio button
+            const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
+            switch (selectedFrontendResolution) {
+                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
+                case 'hour': chartTimeUnit = 'minute'; apiResolution = 'minute'; break; // Hour button now sends 'minute' to API
+                case 'day': chartTimeUnit = 'hour'; apiResolution = 'hour'; break; // Day button now sends 'hour' to API
+                case 'month': chartTimeUnit = 'day'; apiResolution = 'day'; break; // Month button now sends 'day' to API
+                default: chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
+            }
+
+        } else {
+            // Use default ranges based on selected resolution
+            const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
+            endTime = new Date(); // Always current time
+            startTime = new Date();
+            apiResolution = selectedFrontendResolution; // Default API resolution for granularity
+            chartTimeUnit = 'minute'; // Default Chart.js display unit
+
+            switch (selectedFrontendResolution) {
+                case 'minute': // Last 60 minutes, 3-min granularity
+                    startTime.setMinutes(endTime.getMinutes() - 60);
+                    chartTimeUnit = 'minute';
+                    apiResolution = 'minute'; // Backend will handle 3-min aggregation for 'minute'
+                    break;
+                case 'hour': // Last 24 hours, minute granularity
+                    startTime.setHours(endTime.getHours() - 24);
+                    chartTimeUnit = 'minute'; // Chart unit for hour view is minute
+                    apiResolution = 'minute'; // Backend aggregates by 3 minutes for this range
+                    break;
+                case 'day': // Last 7 days, hour granularity
+                    startTime.setDate(endTime.getDate() - 7);
+                    chartTimeUnit = 'hour';
+                    apiResolution = 'hour'; // Backend aggregates by hour for this range
+                    break;
+                case 'month': // Last month (approx 30 days), day granularity
+                    startTime.setMonth(endTime.getMonth() - 1); // Set to 1 month ago
+                    chartTimeUnit = 'day';
+                    apiResolution = 'day'; // Backend aggregates by day for this range
+                    break;
+                default: // Default to last hour, minute granularity
+                    startTime.setHours(endTime.getHours() - 1);
+                    chartTimeUnit = 'minute';
+                    apiResolution = 'minute';
+            }
+            // Pre-fill date inputs with the default range for better UX
+            startDateInput.value = startTime.toISOString().slice(0, 16);
+            endDateInput.value = endTime.toISOString().slice(0, 16);
         }
 
         // Apply dynamic chart time unit
@@ -161,6 +192,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Add event listeners for resolution changes
     resolutionRadios.forEach(radio => {
-        radio.addEventListener('change', fetchAndRenderHistory);
+        radio.addEventListener('change', () => fetchAndRenderHistory(true)); // Pass true when resolution button clicked
     });
+
+    // Add event listener for custom date range application
+    applyDateRangeButton.addEventListener('click', () => fetchAndRenderHistory(false)); // Pass false when apply button clicked
+
+    // Set initial default date range values on load
+    // This is now handled within fetchAndRenderHistory to ensure consistency with resolution defaults
+    // However, we call it here to pre-populate for initial UX
+    const initialEndTime = new Date();
+    const initialStartTime = new Date(initialEndTime);
+    initialStartTime.setHours(initialStartTime.getHours() - 1); // Default to last hour for initial minute view
+    startDateInput.value = initialStartTime.toISOString().slice(0, 16);
+    endDateInput.value = initialEndTime.toISOString().slice(0, 16);
 });
