@@ -1,12 +1,13 @@
 document.addEventListener('DOMContentLoaded', () => {
     const temperatureDisplay = document.getElementById('temperatureDisplay');
     const lastUpdatedDisplay = document.getElementById('lastUpdated');
+    const connectionStatus = document.getElementById('connectionStatus'); // New UI element
     const resolutionRadios = document.querySelectorAll('input[name="resolution"]');
     const startDateInput = document.getElementById('startDate');
     const endDateInput = document.getElementById('endDate');
     const applyDateRangeButton = document.getElementById('applyDateRange');
 
-    // Helper to format a Date object into 'YYYY-MM-DDTHH:mm' in local time
+    // Helper to format a Date object
     function formatLocalDateTime(date) {
         const year = date.getFullYear();
         const month = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -16,54 +17,82 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${year}-${month}-${day}T${hours}:${minutes}`;
     }
 
+    // Determine Chart Colors based on dark mode preference
+    const isDarkMode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const gridColor = isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)';
+    const textColor = isDarkMode ? '#98989d' : '#8e8e93';
+
     // Chart.js setup
     const ctx = document.getElementById('temperatureChart').getContext('2d');
+    
+    // Gradient fill for the chart (Modern trend)
+    const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+    gradient.addColorStop(0, 'rgba(0, 122, 255, 0.5)');
+    gradient.addColorStop(1, 'rgba(0, 122, 255, 0.0)');
+
     const temperatureChart = new Chart(ctx, {
         type: 'line',
         data: {
             labels: [],
             datasets: [{
-                label: 'Temperature (°C)',
+                label: 'Temperature',
                 data: [],
-                borderColor: 'rgb(75, 192, 192)',
-                tension: 0.1,
-                fill: false
+                borderColor: '#007aff', // iOS Blue
+                backgroundColor: gradient,
+                borderWidth: 2,
+                pointRadius: 0, // Cleaner look without dots everywhere
+                pointHoverRadius: 4,
+                tension: 0.4, // Smooth curve (Bézier)
+                fill: true
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            scales: {
-                x: {
-                    type: 'time',
-                    time: {
-                        unit: 'minute', // Will be updated dynamically by frontend logic
-                        parser: 'iso' // Data from backend is ISO format UTC
-                    },
-                    adapters: {
-                        date: {
-                            zone: 'UTC' 
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            plugins: {
+                legend: { display: false }, // Hide legend to save space
+                tooltip: {
+                    backgroundColor: isDarkMode ? '#1c1c1e' : '#ffffff',
+                    titleColor: isDarkMode ? '#fff' : '#000',
+                    bodyColor: isDarkMode ? '#fff' : '#000',
+                    borderColor: 'rgba(0,0,0,0.1)',
+                    borderWidth: 1,
+                    padding: 10,
+                    callbacks: {
+                        title: function(context) {
+                            return new Date(context[0].parsed.x).toLocaleString(undefined, {
+                                month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'
+                            });
+                        },
+                        label: function(context) {
+                            return ` ${context.parsed.y.toFixed(1)} °C`;
                         }
-                    },
-                    title: {
-                        display: true,
-                        text: 'Time'
-                    }
-                },
-                y: {
-                    title: {
-                        display: true,
-                        text: 'Temperature (°C)'
                     }
                 }
             },
-            plugins: {
-                tooltip: {
-                    callbacks: {
-                        title: function(context) {
-                            return new Date(context[0].parsed.x).toLocaleString();
-                        }
-                    }
+            scales: {
+                x: {
+                    type: 'time',
+                    time: { unit: 'minute', parser: 'iso' },
+                    adapters: { date: { zone: 'UTC' } },
+                    grid: { display: false, drawBorder: false }, // Cleaner look
+                    ticks: { 
+                        color: textColor,
+                        maxRotation: 0,
+                        autoSkip: true,
+                        maxTicksLimit: 4
+                    },
+                    border: { display: false }
+                },
+                y: {
+                    position: 'right', // Move axis to right for easier reading on mobile thumb scroll
+                    grid: { color: gridColor, borderDash: [5, 5] },
+                    ticks: { color: textColor },
+                    border: { display: false }
                 }
             }
         }
@@ -72,113 +101,109 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchTemperature() {
         try {
             const response = await fetch('/api/temperature');
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            
             const data = await response.json();
-            if (data && data.error) {
-                 throw new Error(data.error);
-            }
+            if (data && data.error) throw new Error(data.error);
+            
             if (data && typeof data.temperature === 'number') {
                 temperatureDisplay.textContent = data.temperature.toFixed(1);
-                lastUpdatedDisplay.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
+                lastUpdatedDisplay.textContent = `Updated ${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}`;
                 temperatureDisplay.classList.remove('text-danger');
+                
+                // Update Status Badge
+                if(connectionStatus) {
+                    connectionStatus.className = "badge bg-success bg-opacity-10 text-success rounded-pill px-3";
+                    connectionStatus.textContent = "Live";
+                }
             } else {
-                throw new Error('Invalid temperature data received.');
+                throw new Error('Invalid data');
             }
         } catch (error) {
-            console.error('Failed to fetch current temperature:', error);
-            temperatureDisplay.textContent = 'Err';
-            temperatureDisplay.classList.add('text-danger');
-            lastUpdatedDisplay.textContent = `Last updated: ${new Date().toLocaleTimeString()} (Error: ${error.message})`;
+            console.error('Fetch error:', error);
+            temperatureDisplay.textContent = '--.-';
+            // Only show red text on the value if it's a hard error, otherwise keep visual noise low
+            lastUpdatedDisplay.textContent = `Connection Lost`;
+            
+            if(connectionStatus) {
+                connectionStatus.className = "badge bg-danger bg-opacity-10 text-danger rounded-pill px-3";
+                connectionStatus.textContent = "Offline";
+            }
         }
     }
 
-    async function fetchAndRenderHistory(fromResolutionButton = false) { // Add new parameter
-        let startTime;
-        let endTime;
-        let apiResolution;
-        let chartTimeUnit;
+    async function fetchAndRenderHistory(fromResolutionButton = false) {
+        let startTime, endTime, apiResolution, chartTimeUnit;
 
-        // If a resolution button was clicked, clear custom range inputs
         if (fromResolutionButton) {
             startDateInput.value = '';
             endDateInput.value = '';
+            // Close the collapse if a preset is clicked (Better UX)
+            const collapseElement = document.getElementById('customDateCollapse');
+            if (collapseElement.classList.contains('show')) {
+                const bsCollapse = bootstrap.Collapse.getInstance(collapseElement);
+                if(bsCollapse) bsCollapse.hide();
+            }
         }
 
-        // Check if custom date range is provided
         if (startDateInput.value && endDateInput.value) {
             startTime = new Date(startDateInput.value);
             endTime = new Date(endDateInput.value);
             
-            // When custom range is used, API resolution is determined by the selected radio button
-            const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
-            switch (selectedFrontendResolution) {
-                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break; // Backend does 3-min for 'minute'
-                case 'hour': chartTimeUnit = 'minute'; apiResolution = 'minute'; break; // Hour button now sends 'minute' to API
-                case 'day': chartTimeUnit = 'hour'; apiResolution = 'hour'; break; // Day button now sends 'hour' to API
-                case 'month': chartTimeUnit = 'day'; apiResolution = 'day'; break; // Month button now sends 'day' to API
+            const selectedRes = document.querySelector('input[name="resolution"]:checked').value;
+            // Logic mapped from original code
+            switch (selectedRes) {
+                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
+                case 'hour': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
+                case 'day': chartTimeUnit = 'hour'; apiResolution = 'hour'; break;
+                case 'month': chartTimeUnit = 'day'; apiResolution = 'day'; break;
                 default: chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
             }
-
         } else {
-            // Use default ranges based on selected resolution
-            const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
-            endTime = new Date(); // Always current time
+            const selectedRes = document.querySelector('input[name="resolution"]:checked').value;
+            endTime = new Date();
             startTime = new Date();
-            apiResolution = selectedFrontendResolution; // Default API resolution for granularity
-            chartTimeUnit = 'minute'; // Default Chart.js display unit
+            apiResolution = selectedRes;
 
-            switch (selectedFrontendResolution) {
-                case 'minute': // Last 60 minutes, 3-min granularity
+            switch (selectedRes) {
+                case 'minute': // 1H
                     startTime.setMinutes(endTime.getMinutes() - 60);
                     chartTimeUnit = 'minute';
-                    apiResolution = 'minute'; // Backend will handle 3-min aggregation for 'minute'
-                    break;
-                case 'hour': // Last 24 hours, minute granularity
-                    startTime.setHours(endTime.getHours() - 24);
-                    chartTimeUnit = 'minute'; // Chart unit for hour view is minute
-                    apiResolution = 'minute'; // Backend aggregates by 3 minutes for this range
-                    break;
-                case 'day': // Last 7 days, hour granularity
-                    startTime.setDate(endTime.getDate() - 7);
-                    chartTimeUnit = 'hour';
-                    apiResolution = 'hour'; // Backend aggregates by hour for this range
-                    break;
-                case 'month': // Last month (approx 30 days), day granularity
-                    startTime.setMonth(endTime.getMonth() - 1); // Set to 1 month ago
-                    chartTimeUnit = 'day';
-                    apiResolution = 'day'; // Backend aggregates by day for this range
-                    break;
-                default: // Default to last hour, minute granularity
-                    startTime.setHours(endTime.getHours() - 1);
-                    chartTimeUnit = 'minute';
                     apiResolution = 'minute';
+                    break;
+                case 'hour': // 24H
+                    startTime.setHours(endTime.getHours() - 24);
+                    chartTimeUnit = 'hour'; 
+                    apiResolution = 'minute';
+                    break;
+                case 'day': // 7D
+                    startTime.setDate(endTime.getDate() - 7);
+                    chartTimeUnit = 'day';
+                    apiResolution = 'hour';
+                    break;
+                case 'month': // 30D
+                    startTime.setMonth(endTime.getMonth() - 1);
+                    chartTimeUnit = 'day';
+                    apiResolution = 'day';
+                    break;
             }
-            // Pre-fill date inputs with the default range for better UX
             startDateInput.value = formatLocalDateTime(startTime);
             endDateInput.value = formatLocalDateTime(endTime);
         }
 
-        // Apply dynamic chart time unit
         temperatureChart.options.scales.x.time.unit = chartTimeUnit;
+        temperatureChart.update('none'); // Update scale silently first
 
-
-        // Ensure dates are sent as ISO strings (UTC)
         const url = `/api/history?resolution=${apiResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
 
         try {
             const response = await fetch(url);
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            const historyData = await response.json();
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             
-            if (historyData && historyData.error) {
-                throw new Error(historyData.error);
-            }
+            const historyData = await response.json();
+            if (historyData && historyData.error) throw new Error(historyData.error);
 
-            const labels = historyData.map(d => new Date(d.timestamp * 1000)); // Timestamps are UTC
+            const labels = historyData.map(d => new Date(d.timestamp * 1000));
             const data = historyData.map(d => d.temperature);
 
             temperatureChart.data.labels = labels;
@@ -186,34 +211,19 @@ document.addEventListener('DOMContentLoaded', () => {
             temperatureChart.update();
 
         } catch (error) {
-            console.error('Failed to fetch history data:', error);
-            // Optionally display an error message on the chart
+            console.error('History fetch error:', error);
         }
     }
 
-    // Initial fetch for current temperature and history
+    // Init
     fetchTemperature();
-    fetchAndRenderHistory(); // Call once immediately
-
-    // Fetch current temperature every 10 seconds (matches backend ticker)
+    fetchAndRenderHistory();
     setInterval(fetchTemperature, 10000);
-    // Fetch and render history every 30 seconds
     setInterval(fetchAndRenderHistory, 30000);
 
-    // Add event listeners for resolution changes
+    // Event Listeners
     resolutionRadios.forEach(radio => {
-        radio.addEventListener('change', () => fetchAndRenderHistory(true)); // Pass true when resolution button clicked
+        radio.addEventListener('change', () => fetchAndRenderHistory(true));
     });
-
-    // Add event listener for custom date range application
-    applyDateRangeButton.addEventListener('click', () => fetchAndRenderHistory(false)); // Pass false when apply button clicked
-
-    // Set initial default date range values on load
-    // This is now handled within fetchAndRenderHistory to ensure consistency with resolution defaults
-    // However, we call it here to pre-populate for initial UX
-    const initialEndTime = new Date();
-    const initialStartTime = new Date(initialEndTime);
-    initialStartTime.setHours(initialStartTime.getHours() - 1); // Default to last hour for initial minute view
-    startDateInput.value = formatLocalDateTime(initialStartTime);
-    endDateInput.value = formatLocalDateTime(initialEndTime);
+    applyDateRangeButton.addEventListener('click', () => fetchAndRenderHistory(false));
 });

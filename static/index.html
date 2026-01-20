@@ -2,90 +2,251 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Temperature Sensor</title>
-    <!-- Bootstrap CSS from CDN -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Temperature Monitor</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    
     <style>
+        :root {
+            --bg-color: #f2f2f7;
+            --card-bg: #ffffff;
+            --text-primary: #1c1c1e;
+            --text-secondary: #8e8e93;
+            --accent-color: #007aff;
+            --accent-bg: rgba(0, 122, 255, 0.1);
+            --danger-color: #ff3b30;
+            --shadow: 0 4px 20px rgba(0,0,0,0.05);
+            --radius: 20px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-color: #000000;
+                --card-bg: #1c1c1e;
+                --text-primary: #ffffff;
+                --text-secondary: #98989d;
+                --shadow: 0 4px 20px rgba(0,0,0,0.3);
+            }
+        }
+
         body {
-            background-color: #f8f9fa;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            transition: background-color 0.3s ease;
         }
+
         .container {
-            max-width: 900px; /* Increased max-width for the chart */
-            margin-top: 50px;
-        }
-        .card-temperature {
-            background-color: #ffffff;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-        .temperature-value {
-            font-size: 4em;
-            font-weight: bold;
-        }
-        .unit {
-            font-size: 1.5em;
-            color: #6c757d;
-        }
-        .chart-container {
-            position: relative;
-            height: 400px;
-            width: 100%;
-            margin-top: 30px;
-            background-color: #ffffff;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            max-width: 600px; /* Constrain width on tablets/desktop for mobile-app feel */
             padding: 20px;
         }
+
+        /* Hero Card */
+        .card-temperature {
+            background-color: var(--card-bg);
+            border-radius: var(--radius);
+            border: none;
+            box-shadow: var(--shadow);
+            padding: 30px 20px;
+            text-align: center;
+            margin-bottom: 25px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .temp-wrapper {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            line-height: 1;
+        }
+
+        .temperature-value {
+            font-size: 5rem;
+            font-weight: 700;
+            letter-spacing: -2px;
+            margin: 0;
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .unit {
+            font-size: 2rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-top: 15px;
+            margin-left: 5px;
+        }
+
+        .status-badge {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 10px;
+            display: block;
+        }
+
+        /* Controls Section */
+        .controls-wrapper {
+            background-color: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 15px;
+            box-shadow: var(--shadow);
+            margin-bottom: 25px;
+        }
+
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 15px;
+            padding-left: 5px;
+        }
+
+        /* Segmented Control (iOS Style) */
+        .resolution-selector {
+            background-color: var(--bg-color);
+            padding: 4px;
+            border-radius: 12px;
+            display: flex;
+            margin-bottom: 15px;
+        }
+
+        .btn-check + .btn-segment {
+            flex: 1;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-weight: 500;
+            font-size: 0.9rem;
+            padding: 8px 0;
+            border-radius: 8px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-check:checked + .btn-segment {
+            background-color: var(--card-bg);
+            color: var(--text-primary);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        /* Advanced Filters */
+        .filter-toggle {
+            color: var(--accent-color);
+            font-size: 0.9rem;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            cursor: pointer;
+        }
+        
+        .date-inputs {
+            background-color: var(--bg-color);
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+        
+        .form-control {
+            background-color: var(--card-bg);
+            border: none;
+            color: var(--text-primary);
+        }
+        
+        .form-control:focus {
+            background-color: var(--card-bg);
+            color: var(--text-primary);
+            box-shadow: 0 0 0 2px var(--accent-bg);
+        }
+
+        /* Chart */
+        .chart-wrapper {
+            position: relative;
+            height: 35vh; /* Responsive height */
+            min-height: 250px;
+            width: 100%;
+        }
+
+        /* Error State */
+        .text-danger { color: var(--danger-color) !important; -webkit-text-fill-color: var(--danger-color) !important; }
     </style>
 </head>
 <body>
-    <div class="container text-center">
-        <h1 class="mb-4">Current Temperature</h1>
-        <div class="card card-temperature p-4 mb-4">
-            <p class="temperature-value" id="temperatureDisplay">--.-</p>
-            <p class="unit">°C</p>
-        </div>
-        <p class="text-muted" id="lastUpdated">Last updated: Never</p>
-
-        <h2 class="mt-5 mb-3">Temperature History</h2>
-        <div class="d-flex justify-content-center mb-3">
-            <div class="btn-group" role="group" aria-label="Resolution selector">
-                <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" autocomplete="off" checked>
-                <label class="btn btn-outline-primary" for="resMinute">Minute</label>
-
-                <input type="radio" class="btn-check" name="resolution" id="resHour" value="hour" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resHour">Hour</label>
-
-                <input type="radio" class="btn-check" name="resolution" id="resDay" value="day" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resDay">Day</label>
-
-                <input type="radio" class="btn-check" name="resolution" id="resMonth" value="month" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resMonth">Month</label>
-            </div>
-        </div>
-
-        <div class="d-flex justify-content-center align-items-center mb-3">
-            <label for="startDate" class="form-label me-2 mb-0">From:</label>
-            <input type="datetime-local" id="startDate" class="form-control me-3" style="width: auto;">
-
-            <label for="endDate" class="form-label me-2 mb-0">To:</label>
-            <input type="datetime-local" id="endDate" class="form-control me-3" style="width: auto;">
-            
-            <button id="applyDateRange" class="btn btn-primary">Apply</button>
-        </div>
+    <div class="container">
         
-        <div class="chart-container">
-            <canvas id="temperatureChart"></canvas>
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h1 class="h4 fw-bold m-0">Sensor 01</h1>
+            <div id="connectionStatus" class="badge bg-success bg-opacity-10 text-success rounded-pill px-3">Live</div>
+        </div>
+
+        <!-- Main Temperature Card -->
+        <div class="card-temperature">
+            <div class="temp-wrapper">
+                <p class="temperature-value" id="temperatureDisplay">--.-</p>
+                <span class="unit">°C</span>
+            </div>
+            <span class="status-badge" id="lastUpdated">Syncing...</span>
+        </div>
+
+        <!-- History & Controls -->
+        <div class="controls-wrapper">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="section-title m-0">History</div>
+                <a class="filter-toggle" data-bs-toggle="collapse" href="#customDateCollapse" role="button" aria-expanded="false">
+                    <i class="bi bi-calendar3 me-1"></i> Custom Range
+                </a>
+            </div>
+
+            <!-- Resolution Selector (Segmented Control) -->
+            <div class="resolution-selector" role="group">
+                <!-- Mapped IDs to original Logic, changed labels for mobile brevity -->
+                <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" checked>
+                <label class="btn btn-segment" for="resMinute">1H</label>
+
+                <input type="radio" class="btn-check" name="resolution" id="resHour" value="hour">
+                <label class="btn btn-segment" for="resHour">24H</label>
+
+                <input type="radio" class="btn-check" name="resolution" id="resDay" value="day">
+                <label class="btn btn-segment" for="resDay">7D</label>
+
+                <input type="radio" class="btn-check" name="resolution" id="resMonth" value="month">
+                <label class="btn btn-segment" for="resMonth">30D</label>
+            </div>
+
+            <!-- Collapsible Custom Date Range -->
+            <div class="collapse" id="customDateCollapse">
+                <div class="date-inputs">
+                    <div class="mb-3">
+                        <label for="startDate" class="form-label small text-muted text-uppercase fw-bold">From</label>
+                        <input type="datetime-local" id="startDate" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label for="endDate" class="form-label small text-muted text-uppercase fw-bold">To</label>
+                        <input type="datetime-local" id="endDate" class="form-control">
+                    </div>
+                    <button id="applyDateRange" class="btn btn-primary w-100 rounded-pill">Apply Range</button>
+                </div>
+            </div>
+
+            <!-- Chart -->
+            <div class="chart-wrapper mt-3">
+                <canvas id="temperatureChart"></canvas>
+            </div>
         </div>
     </div>
 
-    <!-- Bootstrap JS and Popper.js from CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
-    <!-- Charting libraries -->
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Charting Libraries -->
     <script src="https://cdn.jsdelivr.net/npm/date-fns@2.30.0/cdn.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    
+    <!-- Link to the JS logic below -->
     <script src="/script.js"></script>
 </body>
 </html>
