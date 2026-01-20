@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temperature Sensor</title>
+    <!-- Bootstrap CSS from CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 900px; /* Increased max-width for the chart */
+            margin-top: 50px;
+        }
+        .card-temperature {
+            background-color: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .temperature-value {
+            font-size: 4em;
+            font-weight: bold;
+        }
+        .unit {
+            font-size: 1.5em;
+            color: #6c757d;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            width: 100%;
+            margin-top: 30px;
+            background-color: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container text-center">
+        <h1 class="mb-4">Current Temperature</h1>
+        <div class="card card-temperature p-4 mb-4">
+            <p class="temperature-value" id="temperatureDisplay">--.-</p>
+            <p class="unit">°C</p>
+        </div>
+        <p class="text-muted" id="lastUpdated">Last updated: Never</p>
+
+        <h2 class="mt-5 mb-3">Temperature History</h2>
+        <div class="d-flex justify-content-center mb-3">
+            <div class="btn-group" role="group" aria-label="Resolution selector">
+                <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" autocomplete="off" checked>
+                <label class="btn btn-outline-primary" for="resMinute">Minute</label>
+
+                <input type="radio" class="btn-check" name="resolution" id="resHour" value="hour" autocomplete="off">
+                <label class="btn btn-outline-primary" for="resHour">Hour</label>
+
+                <input type="radio" class="btn-check" name="resolution" id="resDay" value="day" autocomplete="off">
+                <label class="btn btn-outline-primary" for="resDay">Day</label>
+            </div>
+        </div>
+        <div class="chart-container">
+            <canvas id="temperatureChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS and Popper.js from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <!-- Chart.js from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="/script.js"></script>
+</body>
+</html>
