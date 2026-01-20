@@ -10,11 +10,8 @@ LOG_FILE="app.log"
 # Function to gracefully kill a process and its children
 cleanup() {
     echo -e "\n--> Caught signal. Shutting down application..."
-    if [ ! -z "$APP_PID" ]; then
-        # The '-' before the PID sends the signal to the entire process group.
-        kill -TERM -$APP_PID 2>/dev/null
-        wait $APP_PID 2>/dev/null
-    fi
+    # Robustly kill any running instance of temp-sensor-app
+    pkill -f temp-sensor-app || true
     exit 0
 }
 
@@ -29,11 +26,16 @@ while true; do
         # Log the build failure
         echo "[$(date)] Build failed." >> $LOG_FILE
     else
+        # Robustly kill any previous instance before launching
+        echo "--> Ensuring previous app instance is stopped..."
+        pkill -f temp-sensor-app || true
+        sleep 1 # Give it a moment to release resources
+
         echo "--> Launching application (logging to $LOG_FILE)..."
         # Execute the app as a new process group leader (setsid)
         # and redirect its output to the log file.
         setsid ./temp-sensor-app >> $LOG_FILE 2>&1 &
-        APP_PID=$!
+        APP_PID=$! # Capture PID of the setsid process group leader
         echo "--> App running with PID $APP_PID. Watching for changes..."
     fi
 
@@ -41,11 +43,7 @@ while true; do
     inotifywait -q -e modify main.go
     echo "--> File change detected! Restarting application..."
 
-    # Kill the previous application process group
-    if [ ! -z "$APP_PID" ]; then
-        kill -TERM -$APP_PID 2>/dev/null
-        wait $APP_PID 2>/dev/null
-    fi
-    # Add a blank line to the log for separation between runs
-    echo -e "\n----- App Restarting at $(date) -----\\n" >> $LOG_FILE
+    # The cleanup function will handle killing the app on SIGINT/SIGTERM
+    # For automatic restarts, we rely on pkill at the start of the loop
+    # echo-e "\n----- App Restarting at $(date) -----\n" >> $LOG_FILE
 done
