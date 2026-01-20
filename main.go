@@ -178,7 +178,9 @@ func updateTemp() {
 // readHistoryData reads historical temperature data for a given time range and resolution
 func readHistoryData(startTime, endTime time.Time, resolution string) ([]TemperatureData, error) {
 	var data []TemperatureData
-	// Iterate through possible history files within the time range
+	log.Printf("readHistoryData: startTime=%s, endTime=%s, resolution=%s", startTime, endTime, resolution)
+
+	// Start from the earliest hour relevant for startTime
 	currentHour := time.Date(startTime.Year(), startTime.Month(), startTime.Day(), startTime.Hour(), 0, 0, 0, startTime.Location())
 	for !currentHour.After(endTime) {
 		filename := filepath.Join(historyDir, currentHour.Format(historyFilenameLayout)+historyFileExt)
@@ -214,7 +216,10 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 				continue
 			}
 
-			entryTime := time.Unix(timestamp, 0)
+			entryTime := time.Unix(timestamp, 0).In(startTime.Location()) // Convert to local time for comparison
+			log.Printf("  Entry: %s (Local: %s), Temp: %.2f", time.Unix(timestamp, 0), entryTime, temp)
+
+			// Only include entries within the requested time range
 			if (entryTime.After(startTime) || entryTime.Equal(startTime)) && (entryTime.Before(endTime) || entryTime.Equal(endTime)) {
 				data = append(data, TemperatureData{
 					Temperature: temp,
@@ -224,8 +229,10 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 		}
 		currentHour = currentHour.Add(1 * time.Hour)
 	}
+	log.Printf("readHistoryData: Found %d raw entries within range.", len(data))
 
-	// Aggregate based on resolution (simplistic, for minute/hour/day)
+
+	// AGGREGATION LOGIC
 	aggregatedData := make([]TemperatureData, 0)
 	if len(data) == 0 {
 		return aggregatedData, nil
@@ -235,32 +242,30 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 		return data[i].Timestamp < data[j].Timestamp
 	})
 
-	var currentGroupStartTime time.Time
-	if len(data) > 0 {
-		currentGroupStartTime = time.Unix(data[0].Timestamp, 0)
-		switch resolution {
-		case "minute":
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-		case "hour":
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Hour)
-		case "day":
-			currentGroupStartTime = currentGroupStartTime.Truncate(24 * time.Hour)
-		default:
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-		}
-	} else {
-		return aggregatedData, nil
-	}
-
+	var currentGroupStartTime time.Time 
 	var sumTemp float64
 	var count int
+
+	// Process the first entry to initialize the first group
+	currentGroupStartTime = time.Unix(data[0].Timestamp, 0).In(startTime.Location()) // Initialize with first entry's time in local location
+	switch resolution { 
+	case "minute":
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
+	case "hour":
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Hour)
+	case "day":
+		currentGroupStartTime = currentGroupStartTime.Truncate(24 * time.Hour)
+	default:
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
+	}
 	sumTemp = data[0].Temperature
 	count = 1
 
-	for i := 1; i < len(data); i++ {
+	for i := 1; i < len(data); i++ { // Start from the second entry
 		entry := data[i]
-		entryTime := time.Unix(entry.Timestamp, 0)
+		entryTime := time.Unix(entry.Timestamp, 0).In(startTime.Location()) // Convert to local time for comparison
 		
+		// Determine which group this entry belongs to
 		var entryGroupStartTime time.Time
 		switch resolution {
 		case "minute":
@@ -273,29 +278,34 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 			entryGroupStartTime = entryTime.Truncate(time.Minute)
 		}
 
-		if !entryGroupStartTime.Equal(currentGroupStartTime) {
+		if !entryGroupStartTime.Equal(currentGroupStartTime) { // Group changed
+			// Finalize the previous group
 			aggregatedData = append(aggregatedData, TemperatureData{
 				Temperature: sumTemp / float64(count),
 				Timestamp:   currentGroupStartTime.Unix(),
 			})
+			// Start new group
 			sumTemp = 0
 			count = 0
-			currentGroupStartTime = entryGroupStartTime
+			currentGroupStartTime = entryGroupStartTime // Set new group start time
 		}
 		sumTemp += entry.Temperature
 		count++
 	}
 
+	// Add the last group after the loop finishes
 	if count > 0 {
 		aggregatedData = append(aggregatedData, TemperatureData{
 			Temperature: sumTemp / float64(count),
 			Timestamp:   currentGroupStartTime.Unix(),
 		})
 	}
+	log.Printf("readHistoryData: Returning %d aggregated entries.", len(aggregatedData))
 
 	return aggregatedData, nil
 }
 
+// Moved temperatureHandler definition here, directly before main, for compiler clarity
 func temperatureHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -308,6 +318,7 @@ func temperatureHandler(w http.ResponseWriter, r *http.Request) {
 	resp := TemperatureData{}
 	if currentErr != nil {
 		resp.Error = currentErr.Error()
+		// Do NOT writeHeader(500) here, always return 200 OK for frontend to parse
 	} else {
 		resp.Temperature = currentTemp
 	}
@@ -322,8 +333,9 @@ func historyHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
+	// Parse query parameters for time range and resolution
 	endTime := time.Now()
-	startTime := endTime.Add(-1 * time.Hour)
+	startTime := endTime.Add(-1 * time.Hour) // Default to last hour
 	resolution := "minute"
 
 	if res := r.URL.Query().Get("resolution"); res != "" {
