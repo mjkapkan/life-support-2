@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Temperature Sensor</title>
+    <title data-i18n="page_title">Temperature Sensor</title>
     <!-- Bootstrap CSS from CDN -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
     <style>
@@ -41,30 +41,43 @@
 </head>
 <body>
     <div class="container text-center">
-        <h1 class="mb-4">Current Temperature</h1>
+        <div class="d-flex justify-content-end mb-3">
+            <div class="dropdown">
+                <button class="btn btn-secondary dropdown-toggle" type="button" id="languageDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                    Language
+                </button>
+                <ul class="dropdown-menu" aria-labelledby="languageDropdown">
+                    <li><a class="dropdown-item" href="#" data-lang="en">English</a></li>
+                    <li><a class="dropdown-item" href="#" data-lang="uk">Українська</a></li>
+                    <li><a class="dropdown-item" href="#" data-lang="lt">Lietuvių</a></li>
+                </ul>
+            </div>
+        </div>
+        
+        <h1 class="mb-4" data-i18n="current_temperature_title">Current Temperature</h1>
         <div class="card-temperature p-4 mb-4">
             <p class="temperature-value" id="temperatureDisplay">--.-</p>
             <p class="unit">°C</p>
         </div>
-        <p class="text-muted" id="lastUpdated">Last updated: Never</p>
+        <p class="text-muted" id="lastUpdated"><span data-i18n="last_updated">Last updated:</span> <span id="lastUpdatedTime">Never</span></p>
 
-        <h2 class="mt-5 mb-3">Temperature History</h2>
+        <h2 class="mt-5 mb-3" data-i18n="temperature_history_title">Temperature History</h2>
         <div class="d-flex flex-column flex-md-row justify-content-center align-items-center mb-3">
             <div class="btn-group my-1 my-md-0" role="group" aria-label="Resolution selector">
                 <input type="radio" class="btn-check" name="resolution" id="resMinute" value="minute" autocomplete="off" checked>
-                <label class="btn btn-outline-primary" for="resMinute">Last hour</label>
+                <label class="btn btn-outline-primary" for="resMinute" data-i18n="last_hour">Last hour</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resHour" value="hour" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resHour">Today</label>
+                <label class="btn btn-outline-primary" for="resHour" data-i18n="today">Today</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resDay" value="day" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resDay">Last 7 days</label>
+                <label class="btn btn-outline-primary" for="resDay" data-i18n="last_7_days">Last 7 days</label>
 
                 <input type="radio" class="btn-check" name="resolution" id="resMonth" value="month" autocomplete="off">
-                <label class="btn btn-outline-primary" for="resMonth">Last month</label>
+                <label class="btn btn-outline-primary" for="resMonth" data-i18n="last_month">Last month</label>
             </div>
             
-            <button class="btn btn-secondary my-1 my-md-0 ms-md-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDateRange" aria-expanded="false" aria-controls="collapseDateRange">
+            <button class="btn btn-secondary my-1 my-md-0 ms-md-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDateRange" aria-expanded="false" aria-controls="collapseDateRange" data-i18n="custom_range_button">
                 Custom Range
             </button>
         </div>
@@ -72,16 +85,16 @@
         <div class="collapse mb-3" id="collapseDateRange">
             <div class="d-flex flex-column flex-md-row justify-content-center align-items-center">
                 <div class="d-flex align-items-center my-1 w-100 w-md-auto">
-                    <label for="startDate" class="form-label me-2 mb-0">From:</label>
+                    <label for="startDate" class="form-label me-2 mb-0" data-i18n="from_label">From:</label>
                     <input type="datetime-local" id="startDate" class="form-control" style="width: auto;">
                 </div>
 
                 <div class="d-flex align-items-center my-1 w-100 w-md-auto ms-md-3">
-                    <label for="endDate" class="form-label me-2 mb-0">To:</label>
+                    <label for="endDate" class="form-label me-2 mb-0" data-i18n="to_label">To:</label>
                     <input type="datetime-local" id="endDate" class="form-control" style="width: auto;">
                 </div>
                 
-                <button id="applyDateRange" class="btn btn-primary my-1 ms-md-3">Apply Range</button>
+                <button id="applyDateRange" class="btn btn-primary my-1 ms-md-3" data-i18n="apply_range_button">Apply Range</button>
             </div>
         </div>
         
@@ -97,5 +110,3 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script src="/script.js"></script>
-</body>
-</html>
