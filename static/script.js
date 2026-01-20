@@ -24,14 +24,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 x: {
                     type: 'time',
                     time: {
-                        unit: 'minute', // Will be updated dynamically
-                        parser: 'iso' // Data is already ISO format, no need for complex parsing
+                        unit: 'minute', // Will be updated dynamically by frontend logic
+                        parser: 'iso' // Data from backend is ISO format UTC
                     },
                     adapters: {
                         date: {
-                            // Tell Chart.js that input timestamps are UTC
-                            // and it should display them in the local timezone.
-                            // This is handled by chartjs-adapter-date-fns and its options.
+                            // Tell Chart.js that input timestamps are UTC.
+                            // Chart.js will then convert them to the user's local timezone for display.
+                            zone: 'UTC' // This makes Chart.js interpret incoming data as UTC
                         }
                     },
                     title: {
@@ -88,35 +88,40 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
         const endTime = new Date(); // Always current time
         let startTime = new Date();
-        let apiResolution = selectedFrontendResolution; // Default API resolution
+        let apiResolution = selectedFrontendResolution; // Default API resolution for granularity
+        let chartTimeUnit = 'minute'; // Default Chart.js display unit
 
-        // Determine startTime and API resolution based on frontend selection
+        // Determine startTime, API resolution, and Chart.js unit based on frontend selection
         switch (selectedFrontendResolution) {
             case 'minute': // Last 60 minutes, 3-min granularity
                 startTime.setMinutes(endTime.getMinutes() - 60);
-                temperatureChart.options.scales.x.time.unit = 'minute';
+                chartTimeUnit = 'minute';
                 apiResolution = 'minute'; // Backend will handle 3-min aggregation for 'minute'
                 break;
-            case 'hour': // Last 24 hours, hour granularity
+            case 'hour': // Last 24 hours, minute granularity
                 startTime.setHours(endTime.getHours() - 24);
-                temperatureChart.options.scales.x.time.unit = 'hour';
-                apiResolution = 'hour';
+                chartTimeUnit = 'minute'; // Chart unit for hour view is still minute
+                apiResolution = 'minute'; // Backend aggregates by 3 minutes for this range
                 break;
             case 'day': // Last 7 days, hour granularity
                 startTime.setDate(endTime.getDate() - 7);
-                temperatureChart.options.scales.x.time.unit = 'hour'; // Chart unit is still 'hour' for daily view
+                chartTimeUnit = 'hour';
                 apiResolution = 'hour'; // Backend aggregates by hour for this range
                 break;
             case 'month': // Last month (approx 30 days), day granularity
                 startTime.setMonth(endTime.getMonth() - 1); // Set to 1 month ago
-                temperatureChart.options.scales.x.time.unit = 'day';
+                chartTimeUnit = 'day';
                 apiResolution = 'day'; // Backend aggregates by day for this range
                 break;
             default: // Default to last hour, minute granularity
                 startTime.setHours(endTime.getHours() - 1);
-                temperatureChart.options.scales.x.time.unit = 'minute';
+                chartTimeUnit = 'minute';
                 apiResolution = 'minute';
         }
+
+        // Apply dynamic chart time unit
+        temperatureChart.options.scales.x.time.unit = chartTimeUnit;
+
 
         // Ensure dates are sent as ISO strings (UTC)
         const url = `/api/history?resolution=${apiResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
