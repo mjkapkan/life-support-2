@@ -6,6 +6,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const endDateInput = document.getElementById('endDate');
     const applyDateRangeButton = document.getElementById('applyDateRange');
 
+    // Helper to format a Date object into 'YYYY-MM-DDTHH:mm' in local time
+    function formatLocalDateTime(date) {
+        const year = date.getFullYear();
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return `${year}-${month}-${day}T${hours}:${minutes}`;
+    }
+
     // Chart.js setup
     const ctx = document.getElementById('temperatureChart').getContext('2d');
     const temperatureChart = new Chart(ctx, {
@@ -104,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // When custom range is used, API resolution is determined by the selected radio button
             const selectedFrontendResolution = document.querySelector('input[name="resolution"]:checked').value;
             switch (selectedFrontendResolution) {
-                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
+                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break; // Backend does 3-min for 'minute'
                 case 'hour': chartTimeUnit = 'minute'; apiResolution = 'minute'; break; // Hour button now sends 'minute' to API
                 case 'day': chartTimeUnit = 'hour'; apiResolution = 'hour'; break; // Day button now sends 'hour' to API
                 case 'month': chartTimeUnit = 'day'; apiResolution = 'day'; break; // Month button now sends 'day' to API
@@ -146,8 +156,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     apiResolution = 'minute';
             }
             // Pre-fill date inputs with the default range for better UX
-            startDateInput.value = startTime.toISOString().slice(0, 16);
-            endDateInput.value = endTime.toISOString().slice(0, 16);
+            startDateInput.value = formatLocalDateTime(startTime);
+            endDateInput.value = formatLocalDateTime(endTime);
         }
 
         // Apply dynamic chart time unit
@@ -204,6 +214,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const initialEndTime = new Date();
     const initialStartTime = new Date(initialEndTime);
     initialStartTime.setHours(initialStartTime.getHours() - 1); // Default to last hour for initial minute view
-    startDateInput.value = initialStartTime.toISOString().slice(0, 16);
-    endDateInput.value = initialEndTime.toISOString().slice(0, 16);
+    startDateInput.value = formatLocalDateTime(initialStartTime);
+    endDateInput.value = formatLocalDateTime(initialEndTime);
 });

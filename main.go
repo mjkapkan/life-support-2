@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math" // Added for rounding
 	"net/http"
 	"os"
 	"os/exec"
@@ -40,6 +41,12 @@ var (
 	tempRegex = regexp.MustCompile(`C:\s*([\d\.]+)`)
 )
 
+// round rounds a float64 to a specified number of decimal places.
+func round(val float64, precision int) float64 {
+	ratio := math.Pow(10, float64(precision))
+	return math.Round(val*ratio) / ratio
+}
+
 // initializeSensor creates the .digitemprc config file in the current directory
 func initializeSensor() error {
 	log.Println("Initializing sensor configuration...")
@@ -64,8 +71,10 @@ func saveTemperatureToHistory(temp float64) {
 	now := time.Now().UTC() // Save filenames based on UTC hour
 	filename := filepath.Join(historyDir, now.Format(historyFilenameLayout)+historyFileExt)
 	
+	// Round temperature to 1 decimal place before saving
+	roundedTemp := round(temp, 1)
 	// Format: unix_timestamp,temperature_celsius\n
-	line := fmt.Sprintf("%d,%.2f\n", now.Unix(), temp)
+	line := fmt.Sprintf("%d,%.1f\n", now.Unix(), roundedTemp)
 
 	f, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
@@ -126,13 +135,13 @@ func getTemperatureFromDigitemp() (float64, error) {
 	cmd.Env = os.Environ()
 
 	output, err := cmd.CombinedOutput()
-	outputStr := string(output)
+	outputStr := strings.TrimSpace(string(output))
 
 	if err != nil {
 		return 0, fmt.Errorf("cmd failed: %w, output: %s", err, outputStr)
 	}
 
-	lines := strings.Split(strings.TrimSpace(outputStr), "\n")
+	lines := strings.Split(outputStr, "\n")
 	var totalTemp float64
 	var numSamples int
 
@@ -183,10 +192,12 @@ func updateTemp() {
 		lastTemperatureErr = err
 		log.Printf("Error reading sensor: %v", err)
 	} else {
-		lastTemperature = temp
+		// Round the temperature to 1 decimal place
+		roundedTemp := round(temp, 1)
+		lastTemperature = roundedTemp
 		lastTemperatureErr = nil
-		log.Printf("Temperature updated: %.2f°C", lastTemperature)
-		saveTemperatureToHistory(temp) // Save to history after successful read
+		log.Printf("Temperature updated: %.1f°C", lastTemperature)
+		saveTemperatureToHistory(roundedTemp) // Save rounded temp to history
 	}
 }
 
@@ -259,7 +270,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 			// Only include entries within the requested time range (all in UTC)
 			if (entryTimeUTC.After(startTimeUTC) || entryTimeUTC.Equal(startTimeUTC)) && (entryTimeUTC.Before(endTimeUTC) || entryTimeUTC.Equal(endTimeUTC)) {
 				data = append(data, TemperatureData{
-					Temperature: temp,
+					Temperature: round(temp, 1), // Round to 1 decimal place when reading from history
 					Timestamp:   timestamp,
 				})
 				entriesFound++
@@ -300,7 +311,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 
 		if !entryGroupStartTimeUTC.Equal(currentGroupStartTimeUTC) { 
 			aggregatedData = append(aggregatedData, TemperatureData{
-				Temperature: sumTemp / float64(count),
+				Temperature: round(sumTemp / float64(count), 1), // Round aggregated temp
 				Timestamp:   currentGroupStartTimeUTC.Unix(),
 			})
 			sumTemp = 0
@@ -314,7 +325,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 	// Add the last group after the loop finishes
 	if count > 0 {
 		aggregatedData = append(aggregatedData, TemperatureData{
-			Temperature: sumTemp / float64(count),
+			Temperature: round(sumTemp / float64(count), 1), // Round aggregated temp
 			Timestamp:   currentGroupStartTimeUTC.Unix(),
 		})
 	}
