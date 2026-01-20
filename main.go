@@ -11,7 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"sort" // Re-added sort import
 	"strconv"
 	"strings"
 	"sync"
@@ -179,16 +179,12 @@ func updateTemp() {
 func readHistoryData(startTime, endTime time.Time, resolution string) ([]TemperatureData, error) {
 	var data []TemperatureData
 	// Iterate through possible history files within the time range
-	// For simplicity, we'll read all relevant hourly files and then filter/aggregate
-
-	// Start from the earliest hour relevant for startTime
 	currentHour := time.Date(startTime.Year(), startTime.Month(), startTime.Day(), startTime.Hour(), 0, 0, 0, startTime.Location())
 	for !currentHour.After(endTime) {
 		filename := filepath.Join(historyDir, currentHour.Format(historyFilenameFormat))
 		content, err := os.ReadFile(filename) 
 		if err != nil {
 			if os.IsNotExist(err) {
-				// File doesn't exist for this hour, skip
 				currentHour = currentHour.Add(1 * time.Hour)
 				continue
 			}
@@ -230,7 +226,8 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 		currentHour = currentHour.Add(1 * time.Hour)
 	}
 
-	// Aggregate based on resolution (simplistic, for minute/hour/day)
+	// AGGREGATION LOGIC STARTS HERE
+
 	aggregatedData := make([]TemperatureData, 0)
 	if len(data) == 0 {
 		return aggregatedData, nil
@@ -240,41 +237,30 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 		return data[i].Timestamp < data[j].Timestamp
 	})
 
-	var currentGroupStartTime time.Time // Declare currentGroupStartTime here
-
-	// Check if data is empty before accessing data[0]
-	if len(data) > 0 {
-		currentGroupStartTime = time.Unix(data[0].Timestamp, 0)
-		// Truncate to the start of the first group's period
-		switch resolution {
-		case "minute":
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-		case "hour":
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Hour)
-		case "day":
-			currentGroupStartTime = currentGroupStartTime.Truncate(24 * time.Hour)
-		default:
-			currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
-		}
-	} else {
-		return aggregatedData, nil // Should already be handled by len(data) == 0 check, but as a safeguard.
-	}
-
-
+	var currentGroupStartTime time.Time // Declare here
 	var sumTemp float64
 	var count int
 
-	// Initialize first group's sum and count
+	// Process the first entry to initialize the first group
+	currentGroupStartTime = time.Unix(data[0].Timestamp, 0)
+	switch resolution { // Truncate to the start of the first group's period
+	case "minute":
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
+	case "hour":
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Hour)
+	case "day":
+		currentGroupStartTime = currentGroupStartTime.Truncate(24 * time.Hour)
+	default:
+		currentGroupStartTime = currentGroupStartTime.Truncate(time.Minute)
+	}
 	sumTemp = data[0].Temperature
 	count = 1
-
 
 	for i := 1; i < len(data); i++ { // Start from the second entry
 		entry := data[i]
 		entryTime := time.Unix(entry.Timestamp, 0)
-		groupChanged := false
-
-		// Determine if the group has changed based on resolution
+		
+		// Determine which group this entry belongs to
 		var entryGroupStartTime time.Time
 		switch resolution {
 		case "minute":
@@ -287,11 +273,7 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 			entryGroupStartTime = entryTime.Truncate(time.Minute)
 		}
 
-		if !entryGroupStartTime.Equal(currentGroupStartTime) {
-			groupChanged = true
-		}
-
-		if groupChanged {
+		if !entryGroupStartTime.Equal(currentGroupStartTime) { // Group changed
 			// Finalize the previous group
 			aggregatedData = append(aggregatedData, TemperatureData{
 				Temperature: sumTemp / float64(count),
@@ -316,6 +298,29 @@ func readHistoryData(startTime, endTime time.Time, resolution string) ([]Tempera
 
 
 	return aggregatedData, nil
+}
+
+// Moved temperatureHandler definition here, directly before main, for compiler clarity
+func temperatureHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	mu.RLock()
+	currentTemp := lastTemperature
+	currentErr := lastTemperatureErr
+	mu.RUnlock()
+
+	resp := TemperatureData{}
+	if currentErr != nil {
+		resp.Error = currentErr.Error()
+		w.WriteHeader(http.StatusInternalServerError)
+	} else {
+		resp.Temperature = currentTemp
+	}
+
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
+		log.Printf("Failed to encode JSON: %v", err)
+	}
 }
 
 func historyHandler(w http.ResponseWriter, r *http.Request) {
