@@ -2,7 +2,7 @@
 temp-sensor-app
 
 # History data directory
-history/
+history/e
 
 # Log files
 *.log
