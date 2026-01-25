@@ -346,34 +346,6 @@ func getTemperatureFromDigitemp() (float64, error) {
 
 
 
-func getTemperature() (float64, error) {
-
-
-
-	if os.Getenv("EMULATE_SENSOR") == "true" {
-
-
-
-		return getEmulatedTemperature()
-
-
-
-	}
-
-
-
-	return getTemperatureFromDigitemp()
-
-
-
-}
-
-
-
-
-
-
-
 func temperatureUpdater() {
 
 

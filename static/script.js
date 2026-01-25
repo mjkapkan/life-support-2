@@ -257,8 +257,9 @@ document.addEventListener('DOMContentLoaded', () => {
             endDateInput.value = formatLocalDateTime(endTime);
         }
 
+        temperatureChart.options.scales.x.min = startTime.valueOf();
+        temperatureChart.options.scales.x.max = endTime.valueOf();
         temperatureChart.options.scales.x.time.unit = chartTimeUnit;
-        temperatureChart.update('none');
 
         const url = `/api/history?resolution=${apiResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
 
@@ -266,11 +267,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const historyData = await response.json();
-            
-            const labels = historyData.map(d => new Date(d.timestamp * 1000));
-            const data = historyData.map(d => d.temperature);
 
-            temperatureChart.data.labels = labels;
+            const data = historyData.map(d => ({x: d.timestamp * 1000, y: d.temperature}));
+
+            temperatureChart.data.labels = []; // clear the labels
             temperatureChart.data.datasets[0].data = data;
             temperatureChart.update();
         } catch (error) {
