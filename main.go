@@ -346,83 +346,189 @@ func getTemperatureFromDigitemp() (float64, error) {
 
 
 
-func temperatureUpdater() {
-
-	updateTemp() // Run once immediately
+func getTemperature() (float64, error) {
 
 
 
-	ticker := time.NewTicker(2 * time.Second) // Increased interval to 2s
-
-	defer ticker.Stop()
+	if os.Getenv("EMULATE_SENSOR") == "true" {
 
 
 
-	for range ticker.C {
+		return getEmulatedTemperature()
 
-		updateTemp()
+
 
 	}
+
+
+
+	return getTemperatureFromDigitemp()
+
+
 
 }
 
 
 
+
+
+
+
+func temperatureUpdater() {
+
+
+
+	updateTemp() // Run once immediately
+
+
+
+
+
+
+
+	ticker := time.NewTicker(2 * time.Second) // Increased interval to 2s
+
+
+
+	defer ticker.Stop()
+
+
+
+
+
+
+
+	for range ticker.C {
+
+
+
+		updateTemp()
+
+
+
+	}
+
+
+
+}
+
+
+
+
+
+
+
 func updateTemp() {
 
-	temp, err := getEmulatedTemperature()
+
+
+	temp, err := getTemperature()
+
+
+
+
 
 
 
 	mu.Lock()
 
+
+
 	defer mu.Unlock()
+
+
+
+
 
 
 
 	if err != nil {
 
+
+
 		lastTemperatureErr = err
+
+
 
 		log.Printf("Error reading sensor: %v", err)
 
+
+
 	} else {
+
+
 
 		temperatureSamples = append(temperatureSamples, temp)
 
+
+
 		if len(temperatureSamples) > rollingAverageSamples {
+
+
 
 			temperatureSamples = temperatureSamples[1:]
 
+
+
 		}
+
+
+
+
 
 
 
 		var totalTemp float64
 
+
+
 		for _, sample := range temperatureSamples {
+
+
 
 			totalTemp += sample
 
+
+
 		}
+
+
 
 		averageTemp := totalTemp / float64(len(temperatureSamples))
 
 
 
+
+
+
+
 		// Round the temperature to 1 decimal place
+
+
 
 		roundedTemp := round(averageTemp, 1)
 
+
+
 		lastTemperature = roundedTemp
+
+
 
 		lastTemperatureErr = nil
 
+
+
 		log.Printf("Temperature updated: %.1f°C", lastTemperature)
+
+
 
 		saveTemperatureToHistory(roundedTemp) // Save rounded temp to history
 
+
+
 	}
+
+
 
 }
 
@@ -838,23 +944,51 @@ func historyHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 
+
+
 	// Add a small delay to allow serial port to settle after potential pkill
+
+
 
 	time.Sleep(2 * time.Second)
 
 
 
-	// if err := initializeSensor(); err != nil {
 
-	// 	log.Fatalf("Critical error initializing digitemp: %v", err)
 
-	// }
+
+
+	if os.Getenv("EMULATE_SENSOR") != "true" {
+
+
+
+		if err := initializeSensor(); err != nil {
+
+
+
+			log.Fatalf("Critical error initializing digitemp: %v", err)
+
+
+
+		}
+
+
+
+	}
+
+
+
+
 
 
 
 	mu.Lock()
 
+
+
 	lastTemperatureErr = fmt.Errorf("initializing: waiting for first reading")
+
+
 
 	mu.Unlock()
 
