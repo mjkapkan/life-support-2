@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeIcon = document.getElementById('themeIcon');
 
     // --- Chart Instance ---
-    let temperatureChart;
+    let temperatureChart = null;
 
     // --- Cookie Helpers ---
     function setCookie(name, value, days) {
@@ -38,22 +38,18 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Theme Logic ---
     function applyTheme(theme) {
         const html = document.documentElement;
-        
-        // Update HTML attributes for CSS Variables AND Bootstrap 5 mode
         html.setAttribute('data-theme', theme);
         html.setAttribute('data-bs-theme', theme); 
         
-        // Update Icon
         if (theme === 'dark') {
             themeIcon.className = 'bi bi-sun-fill';
         } else {
             themeIcon.className = 'bi bi-moon-stars-fill';
         }
 
-        // Update Chart Colors dynamically
-        updateChartTheme(theme);
-        
-        // Save to cookie
+        if (temperatureChart) {
+            updateChartTheme(theme);
+        }
         setCookie('user_theme', theme, 365);
     }
 
@@ -65,11 +61,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function initTheme() {
         const savedTheme = getCookie('user_theme');
-        
         if (savedTheme) {
             applyTheme(savedTheme);
         } else {
-            // Check system preference
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
                 applyTheme('dark');
             } else {
@@ -78,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // --- Chart Setup & Styling ---
+    // --- Chart Styling ---
     function getChartColors(theme) {
         const isDark = theme === 'dark';
         return {
@@ -92,28 +86,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateChartTheme(theme) {
         if (!temperatureChart) return;
-        
         const colors = getChartColors(theme);
         
-        // Update Scales
         temperatureChart.options.scales.x.ticks.color = colors.text;
         temperatureChart.options.scales.y.grid.color = colors.grid;
         temperatureChart.options.scales.y.ticks.color = colors.text;
-        
-        // Update Tooltips
         temperatureChart.options.plugins.tooltip.backgroundColor = colors.tooltipBg;
         temperatureChart.options.plugins.tooltip.titleColor = colors.tooltipText;
         temperatureChart.options.plugins.tooltip.bodyColor = colors.tooltipText;
-
-        temperatureChart.update('none'); // Update without animation for theme switch
+        temperatureChart.update('none'); 
     }
 
+    // --- Chart Creation ---
     function initChart() {
         const ctx = document.getElementById('temperatureChart').getContext('2d');
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
         const colors = getChartColors(currentTheme);
 
-        // Gradient
         const gradient = ctx.createLinearGradient(0, 0, 0, 400);
         gradient.addColorStop(0, 'rgba(0, 122, 255, 0.5)');
         gradient.addColorStop(1, 'rgba(0, 122, 255, 0.0)');
@@ -121,7 +110,6 @@ document.addEventListener('DOMContentLoaded', () => {
         temperatureChart = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: [],
                 datasets: [{
                     label: 'Temperature',
                     data: [],
@@ -137,6 +125,11 @@ document.addEventListener('DOMContentLoaded', () => {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                // Standard, smooth animation settings
+                animation: {
+                    duration: 750,
+                    easing: 'easeOutQuart'
+                },
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: { display: false },
@@ -162,10 +155,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 scales: {
                     x: {
                         type: 'time',
-                        time: { unit: 'minute', parser: 'iso' },
+                        time: { unit: 'minute', parser: 'iso' }, // Default init
                         adapters: { date: { zone: 'UTC' } },
                         grid: { display: false },
-                        ticks: { color: colors.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 4 },
+                        ticks: { color: colors.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 },
                         border: { display: false }
                     },
                     y: {
@@ -179,9 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-
-    // --- Core Logic (API Calls) ---
-    // Helper to format Date
+    // --- Core Logic ---
     function formatLocalDateTime(date) {
         const year = date.getFullYear();
         const month = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -215,13 +206,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function fetchAndRenderHistory(fromResolutionButton = false) {
+    async function fetchAndRenderHistory(isUserInteraction = false) {
         let startTime, endTime, apiResolution, chartTimeUnit;
+        
+        const currentSelectedRes = document.querySelector('input[name="resolution"]:checked').value;
 
-        if (fromResolutionButton) {
+        // Reset UI if user clicked manually
+        if (isUserInteraction) {
             startDateInput.value = '';
             endDateInput.value = '';
-            // Collapse toggle logic for better UX
             const collapseElement = document.getElementById('customDateCollapse');
             if (collapseElement && collapseElement.classList.contains('show')) {
                  const bsCollapse = bootstrap.Collapse.getInstance(collapseElement);
@@ -232,34 +225,38 @@ document.addEventListener('DOMContentLoaded', () => {
         if (startDateInput.value && endDateInput.value) {
             startTime = new Date(startDateInput.value);
             endTime = new Date(endDateInput.value);
-            const selectedRes = document.querySelector('input[name="resolution"]:checked').value;
-            // Map original logic
-            switch (selectedRes) {
-                case 'minute': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
-                case 'hour': chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
-                case 'day': chartTimeUnit = 'hour'; apiResolution = 'hour'; break;
-                case 'month': chartTimeUnit = 'day'; apiResolution = 'day'; break;
-                default: chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
-            }
+            chartTimeUnit = 'minute'; 
+            apiResolution = 'minute';
         } else {
-            const selectedRes = document.querySelector('input[name="resolution"]:checked').value;
             endTime = new Date();
             startTime = new Date();
-            apiResolution = selectedRes;
+            apiResolution = currentSelectedRes;
 
-            switch (selectedRes) {
-                case 'minute': startTime.setMinutes(endTime.getMinutes() - 60); chartTimeUnit = 'minute'; apiResolution = 'minute'; break;
-                case 'hour': startTime.setHours(endTime.getHours() - 24); chartTimeUnit = 'hour'; apiResolution = 'minute'; break;
-                case 'day': startTime.setDate(endTime.getDate() - 7); chartTimeUnit = 'day'; apiResolution = 'hour'; break;
-                case 'month': startTime.setMonth(endTime.getMonth() - 1); chartTimeUnit = 'day'; apiResolution = 'day'; break;
+            switch (currentSelectedRes) {
+                case 'minute': // 1 Hour
+                    startTime.setMinutes(endTime.getMinutes() - 60); 
+                    chartTimeUnit = 'minute'; 
+                    apiResolution = 'minute';
+                    break;
+                case 'hour': // 24 Hours
+                    startTime.setHours(endTime.getHours() - 24); 
+                    chartTimeUnit = 'hour'; // Visual granularity
+                    apiResolution = 'minute'; // Data granularity
+                    break;
+                case 'day': // 7 Days
+                    startTime.setDate(endTime.getDate() - 7); 
+                    chartTimeUnit = 'day'; 
+                    apiResolution = 'hour'; 
+                    break;
+                case 'month': // 30 Days
+                    startTime.setMonth(endTime.getMonth() - 1); 
+                    chartTimeUnit = 'day'; 
+                    apiResolution = 'day'; 
+                    break;
             }
             startDateInput.value = formatLocalDateTime(startTime);
             endDateInput.value = formatLocalDateTime(endTime);
         }
-
-        temperatureChart.options.scales.x.min = startTime.valueOf();
-        temperatureChart.options.scales.x.max = endTime.valueOf();
-        temperatureChart.options.scales.x.time.unit = chartTimeUnit;
 
         const url = `/api/history?resolution=${apiResolution}&start=${startTime.toISOString()}&end=${endTime.toISOString()}`;
 
@@ -267,32 +264,50 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const historyData = await response.json();
+            const chartData = historyData.map(d => ({x: d.timestamp * 1000, y: d.temperature}));
 
-            const data = historyData.map(d => ({x: d.timestamp * 1000, y: d.temperature}));
+            if (temperatureChart) {
+                // --- SEAMLESS UPDATE LOGIC ---
+                // We do NOT destroy the chart.
+                // We update the configuration FIRST to prepare the transition.
+                
+                // 1. Set the granular Unit (Minute, Hour, Day)
+                temperatureChart.options.scales.x.time.unit = chartTimeUnit;
+                
+                // 2. Explicitly set Min/Max to prevent 'flying' points
+                temperatureChart.options.scales.x.min = startTime.valueOf();
+                temperatureChart.options.scales.x.max = endTime.valueOf();
 
-            temperatureChart.data.labels = []; // clear the labels
-            temperatureChart.data.datasets[0].data = data;
-            temperatureChart.update();
+                // 3. Swap the data
+                temperatureChart.data.datasets[0].data = chartData;
+
+                // 4. Update
+                // 'none' for auto-refresh to prevent wobbling
+                // 'default' (undefined) for interactions to allow smoothing
+                const mode = isUserInteraction ? undefined : 'none';
+                temperatureChart.update(mode);
+            }
+
         } catch (error) {
             console.error('History error:', error);
         }
     }
 
     // --- Initialization ---
-    initTheme(); // Must run before chart init to set correct colors
-    initChart();
+    initTheme();
+    initChart(); // Initialize once
     
-    // Event Listeners
+    // Listeners
     themeToggleBtn.addEventListener('click', toggleTheme);
-    
     resolutionRadios.forEach(radio => {
         radio.addEventListener('change', () => fetchAndRenderHistory(true));
     });
-    applyDateRangeButton.addEventListener('click', () => fetchAndRenderHistory(false));
+    applyDateRangeButton.addEventListener('click', () => fetchAndRenderHistory(true));
 
     // Loops
     fetchTemperature();
-    fetchAndRenderHistory();
-    setInterval(fetchTemperature, 10000);
-    setInterval(fetchAndRenderHistory, 30000);
+    fetchAndRenderHistory(true); 
+    
+    setInterval(fetchTemperature, 10000); 
+    setInterval(() => fetchAndRenderHistory(false), 30000); 
 });
