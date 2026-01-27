@@ -10,8 +10,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeToggleBtn = document.getElementById('themeToggle');
     const themeIcon = document.getElementById('themeIcon');
 
-    // --- Chart Instance ---
+    // --- State ---
     let temperatureChart = null;
+    const allThemes = ['light', 'dark', 'sunlight-warmth', 'morning-mist', 'grape-jelly', 'mint-chocolate', 'candy-apple'];
 
     // --- Cookie Helpers ---
     function setCookie(name, value, days) {
@@ -41,7 +42,8 @@ document.addEventListener('DOMContentLoaded', () => {
         html.setAttribute('data-theme', theme);
         html.setAttribute('data-bs-theme', theme); 
         
-        if (theme === 'dark') {
+        // Update Icon based on whether the theme is generally 'dark' or 'light'
+        if (theme.includes('dark') || theme.includes('jelly') || theme.includes('chocolate') || theme.includes('apple')) {
             themeIcon.className = 'bi bi-sun-fill';
         } else {
             themeIcon.className = 'bi bi-moon-stars-fill';
@@ -55,15 +57,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function toggleTheme() {
         const currentTheme = document.documentElement.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        applyTheme(newTheme);
+        const currentIndex = allThemes.indexOf(currentTheme);
+        const nextIndex = (currentIndex + 1) % allThemes.length;
+        applyTheme(allThemes[nextIndex]);
     }
 
     function initTheme() {
         const savedTheme = getCookie('user_theme');
-        if (savedTheme) {
+        if (savedTheme && allThemes.includes(savedTheme)) {
             applyTheme(savedTheme);
         } else {
+            // Apply default theme based on system preference or 'light' if not found
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
                 applyTheme('dark');
             } else {
