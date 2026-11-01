@@ -1,0 +1,179 @@
+# Heating controller
+
+Switches the wood stove's two circulation pumps through Zigbee plugs, from
+DS18B20 temperatures on a 1-Wire bus. One static Go binary with no
+third-party dependencies, built for the OpenWrt router (TL-WR842N v2: MIPS,
+no FPU, 32 MB RAM). Everything works on the local network without internet.
+
+It replaces the temperature monitor in the repository root. Both use the
+same 1-Wire adapter, so only one of them can run at a time.
+
+## What it does
+
+| Pump | Starts | Stops |
+|---|---|---|
+| Main | stove ≥ 72 °C | stove < 70 °C, after at least 3 min of running |
+| Floor heating | stove ≥ 72 °C **and** a steady fire: stove ≥ 70 °C for 75 % of the last 15 min **and** floor return ≤ 37 °C **and** rested ≥ 3 min | stove < 70 °C (after 3 min of running), or floor return > 40 °C (at once) |
+
+All thresholds are editable on the web page. "Stove" is the highest valid
+reading among the sensors with the stove role, and the same applies to the
+floor return. Each pump also has a manual On/Off mode.
+
+### When something fails
+
+A wood fire cannot be switched off, so failures fall towards moving water.
+
+| Situation | Main pump | Floor pump |
+|---|---|---|
+| No valid stove reading for 60 s | **on**, even in manual Off | off |
+| Stove ≥ 90 °C | **on**, even in manual Off | normal rules |
+| No valid floor-return reading | normal rules | off (manual On still works) |
+| Floor return > 40 °C | — | **off**, even in manual On |
+| First 60 s after a start | left as it is | left as it is |
+| Plug does not answer | retried every 10–60 s; the page raises an alarm | same |
+| Controller or router down | the plug keeps its last state | same |
+| Mains power returns | the plug switches **on** if it supports a power-on state | **off** |
+
+The power-on state is written to the plug when you assign it to a pump. The
+event log says whether the plug accepted it.
+
+A sensor reading is used only when its CRC is good and it is in range. The
+85 °C power-on value is ignored unless the sensor was already near 85 °C, and
+a median of the last three readings means one wild reading cannot switch a
+pump.
+
+## Hardware
+
+```
+router ── powered USB hub ─┬─ SONOFF ZBDongle-P (CC2652P, Z-Stack 3.x.0 coordinator firmware)
+                           └─ USB-serial 1-Wire adapter (passive DS9097 type) ── DS18B20 × 5–6
+```
+
+- **1-Wire bus.** Fit one 4.7 kΩ pull-up between data and +V for the whole
+  bus, not one per sensor; use a lower value only on long runs. Wire the
+  sensors as one chain, not a star. Give each sensor its own power wire
+  (3-wire mode): this adapter cannot supply the extra current that parasite
+  power needs, so parasite sensors are converted one at a time and are slower.
+- **Zigbee stick.** Put it on a short USB extension away from the router's
+  antennas. Channel 15 sits between Wi-Fi channels 1 and 6; change
+  `zigbee_channel` in `heating.json` *before* the first start if your Wi-Fi
+  overlaps it. After the network has formed, a new channel means re-pairing
+  every plug.
+- **Plugs.** Any Zigbee 3.0 on/off plug works, for example an IKEA TRETAKT
+  or a SONOFF BASICZBR3. Check the relay rating against the pump.
+
+### Suggested sensor placement (6 sensors)
+
+| Role | Where | Used for |
+|---|---|---|
+| Stove flow | hot outlet pipe of the stove, as close as possible | **both pumps** (required) |
+| Floor return | return pipe coming back from the floor loop | **floor pump protection** (required) |
+| Floor supply | pipe going into the floor loop | display, history |
+| Stove return | pipe coming back into the stove | display; a big flow/return gap shows heat being delivered |
+| Room | main living area, away from radiators | display, history |
+| Outdoor | north wall, shaded | display, history |
+
+A second sensor on the stove flow pipe is the best use of a spare sensor.
+With two stove sensors, one can fail without the main pump going to its
+fail-safe.
+
+## Install on the router
+
+```sh
+# on your PC
+./build.sh                      # → heating-mips (about 6 MB)
+
+# on the router (OpenWrt)
+opkg update && opkg install kmod-usb-serial-cp210x   # driver for the ZBDongle-P
+mkdir -p /mnt/usb/heating
+# copy heating-mips there as /mnt/usb/heating/heating, and openwrt/heating.init
+# to /etc/init.d/heating; set DIR in it if the stick is mounted elsewhere
+chmod +x /mnt/usb/heating/heating /etc/init.d/heating
+# stop the old temperature monitor first: it holds the 1-Wire adapter
+/etc/init.d/heating enable && /etc/init.d/heating start
+logread -e heating
+```
+
+The first start writes `heating.json`, which includes a random Zigbee network
+key; keep a copy of it. Then open `http://<router>:8080/`:
+
+1. **Sensors:** give each sensor a name and a role. A new sensor shows up by
+   itself; press *Search bus* to look straight away. If the alarm says no
+   sensor has the stove role, the main pump is running as a fail-safe.
+2. **Plugs:** press *Pair a plug*, then hold the plug's button until its light
+   blinks (TRETAKT: about 5 s). When it appears, set *Drives* to a pump and
+   press *Save*.
+3. Watch the event log: each pump decision is listed with its reason.
+
+Ports are found automatically. The Zigbee side takes the stick that reports
+itself as ITead/SONOFF; the 1-Wire side takes the other USB serial port. If
+that guess is wrong, set `onewire_port` / `zigbee_port` to a `/dev` path or
+to `usb:VID:PID[:SERIAL]`. Set `password` in `heating.json` to require it
+(HTTP basic auth) for every change.
+
+## Data
+
+- **On the router:** one sample a minute: the chart in RAM keeps 48 h, and
+  day files in `data/` keep 14 days. `data/events.log` holds the events and
+  is capped at about 512 KB.
+- **For a PC in the house:** `GET /api/export?from=UNIX&to=UNIX` returns that
+  minute history as CSV (by default the last 24 h). `GET /metrics` returns
+  the current values in Prometheus format for Prometheus, VictoriaMetrics or
+  Grafana to scrape. The router keeps no long-term archive itself.
+
+## API
+
+| | |
+|---|---|
+| `GET /api/state` | everything the page shows |
+| `GET /api/history?hours=24` | chart data |
+| `POST /api/mode` | `{"pump":"main","mode":"auto"\|"on"\|"off"}` |
+| `POST /api/settings` | the `control` object from `heating.json` |
+| `POST /api/sensor` | `{"id":"28…","name":"Stove flow","role":"stove"}` |
+| `POST /api/plug` | `{"ieee":"…","name":"…","role":"main"\|"floor"\|""}` |
+| `POST /api/pair` | `{"seconds":120}` |
+| `POST /api/rescan` | `{}` |
+
+Every POST needs `Content-Type: application/json`.
+
+## Develop without hardware
+
+```sh
+go test ./...
+go run . -sim                   # http://localhost:8080, time runs 30× faster
+```
+
+`-sim` runs the real program against a simulated stove and house. A
+simulated 1-Wire bus and a simulated Zigbee stick with two plugs stand in for
+the hardware, and they speak the same wire protocols. Its state goes to
+`sim.json` and `sim-data/`. `POST /api/sim` injects faults, for example
+`{"sensor":"stove","present":false}`, `{"plug":"main","online":false}` or
+`{"stove":95}`.
+
+## Not yet proven on hardware
+
+The simulators were written from the same reading of the protocols as the
+code, so they test the program's logic and plumbing, not the protocol
+constants. Check these at first start:
+
+- **Zigbee network formation and joining.** The stick is configured with
+  `PRECFGKEYS_ENABLE=1` and our own network key. If plugs are seen joining
+  but never finish the interview, suspect that setting first.
+- **Stick reset at open.** The stick is reset via RTS with DTR released (the
+  sequence zigpy-znp uses for this stick), followed by the 0xEF
+  bootloader-skip byte.
+- **1-Wire timing.** The 1-Wire code runs on this USB-serial adapter rather
+  than through `digitemp_DS9097`. If readings fail with CRC errors, try a
+  lower pull-up value or a shorter cable.
+- **Memory on the router.** It has not been measured on the router itself.
+  A 32-bit x86 build stores data with the same sizes as the router's 32-bit
+  MIPS. With a full 48 h chart in RAM and 14 days on disk it measured:
+
+  | Moment | Peak resident memory |
+  |---|---|
+  | Running | about 8 MB |
+  | 48 h chart request (43 KB, about 6 ms) | 7.9 MB |
+  | 14-day CSV export (3.5 MB) | 11.7 MB |
+
+  Memory stays flat however long the requested range is, because history
+  is averaged while it is read.
