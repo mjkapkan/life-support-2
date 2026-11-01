@@ -10,14 +10,21 @@ same 1-Wire adapter, so only one of them can run at a time.
 
 ## What it does
 
-| Pump | Starts | Stops |
+| Pump | Starts when all hold | Stops when any holds |
 |---|---|---|
-| Main | stove ≥ 72 °C | stove < 70 °C, after at least 3 min of running |
-| Floor heating | stove ≥ 72 °C **and** a steady fire: stove ≥ 70 °C for 75 % of the last 15 min **and** floor return ≤ 37 °C **and** rested ≥ 3 min | stove < 70 °C (after 3 min of running), or floor return > 40 °C (at once) |
+| Main | stove ≥ 72 °C; house ≤ 21.5 °C | stove < 70 °C or house ≥ 22 °C, each after at least 3 min of running |
+| Floor heating | stove ≥ 72 °C; a steady fire (stove ≥ 70 °C for 75 % of the last 15 min); floor return ≤ 37 °C; house ≤ 21.5 °C; rested ≥ 3 min | stove < 70 °C or house ≥ 22 °C (each after 3 min of running); floor return > 40 °C (at once) |
 
-All thresholds are editable on the web page. "Stove" is the highest valid
-reading among the sensors with the stove role, and the same applies to the
-floor return. Each pump also has a manual On/Off mode.
+The page has −/+ controls for the two targets: the **house target** (22 °C,
+read from the sensor with the room role, e.g. the living room) and the
+**floor target** (40 °C on the floor return pipe). Each has a restart band
+(0.5 °C and 3 °C). Everything else is under *Settings*. Each pump also has a
+manual On/Off mode.
+
+"Stove" is the highest valid reading among the sensors with the stove role,
+and the same applies to the floor return; the house is the average of the
+room sensors. Each sensor has an **adjust** value (±10 °C) added to every
+reading, to calibrate it against a reference thermometer or another sensor.
 
 ### When something fails
 
@@ -26,7 +33,8 @@ A wood fire cannot be switched off, so failures fall towards moving water.
 | Situation | Main pump | Floor pump |
 |---|---|---|
 | No valid stove reading for 60 s | **on**, even in manual Off | off |
-| Stove ≥ 90 °C | **on**, even in manual Off | normal rules |
+| Stove ≥ 90 °C | **on**, even in manual Off or a warm house, until it is below 85 °C | normal rules |
+| No valid room reading | house target not applied | house target not applied |
 | No valid floor-return reading | normal rules | off (manual On still works) |
 | Floor return > 40 °C | — | **off**, even in manual On |
 | First 60 s after a start | left as it is | left as it is |
@@ -129,12 +137,24 @@ to `usb:VID:PID[:SERIAL]`. Set `password` in `heating.json` to require it
 | `GET /api/history?hours=24` | chart data |
 | `POST /api/mode` | `{"pump":"main","mode":"auto"\|"on"\|"off"}` |
 | `POST /api/settings` | the `control` object from `heating.json` |
-| `POST /api/sensor` | `{"id":"28…","name":"Stove flow","role":"stove"}` |
+| `POST /api/sensor` | `{"id":"28…","name":"Stove flow","role":"stove","offset":-0.3}` |
 | `POST /api/plug` | `{"ieee":"…","name":"…","role":"main"\|"floor"\|""}` |
 | `POST /api/pair` | `{"seconds":120}` |
 | `POST /api/rescan` | `{}` |
 
 Every POST needs `Content-Type: application/json`.
+
+## Test version on the web
+
+`demo/` builds the same program for WebAssembly, with its simulator, so it
+runs in a browser with no server. Each visitor gets a private simulation; the
+page adds a *Simulation* panel (speed, add wood, overheat, unplug a sensor or
+plug).
+
+```sh
+demo/build.sh                   # → demo/public
+cd demo && firebase deploy --only hosting --project <id> --account <account>
+```
 
 ## Develop without hardware
 
