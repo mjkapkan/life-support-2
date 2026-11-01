@@ -1,0 +1,8 @@
+# heating.json holds the Zigbee network key; data/ is the local history.
+/heating.json
+/sim.json
+/data/
+/sim-data/
+/heating
+/heating-mips
+*.tmp
