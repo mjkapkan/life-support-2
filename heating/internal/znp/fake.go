@@ -39,6 +39,16 @@ func (f *Fake) AddPlug(ieee uint64, vendor, model string) {
 	f.plugs = append(f.plugs, &FakePlug{IEEE: ieee, NWK: uint16(ieee)&0x7FFF | 0x1000, Vendor: vendor, Model: model})
 }
 
+// MarkJoined puts a plug on the network without pairing, as a real plug
+// stays joined across a restart of the controller.
+func (f *Fake) MarkJoined(ieee uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if p := f.byIEEE(ieee); p != nil {
+		p.joined = true
+	}
+}
+
 // Plug reports a plug's relay state.
 func (f *Fake) Plug(ieee uint64) (on, joined bool) {
 	f.mu.Lock()

@@ -1,0 +1,153 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+type rig struct {
+	t    *testing.T
+	c    *Controller
+	s    Settings
+	in   Inputs
+	m, f Decision
+}
+
+func newRig(t *testing.T) *rig {
+	start := time.Date(2026, 11, 1, 18, 0, 0, 0, time.UTC)
+	return &rig{t: t, c: NewController(start), s: defaultSettings(),
+		in: Inputs{Now: start, MainMode: modeAuto, FloorMode: modeAuto}}
+}
+
+// run advances the clock in 5 s steps for d, holding the inputs.
+func (r *rig) run(d time.Duration) {
+	for end := r.in.Now.Add(d); r.in.Now.Before(end); r.in.Now = r.in.Now.Add(5 * time.Second) {
+		r.m, r.f = r.c.Step(r.in, r.s)
+	}
+}
+
+func (r *rig) temps(stove, ret float64) {
+	r.in.Stove, r.in.StoveOK, r.in.FloorReturn, r.in.FloorRetOK = stove, true, ret, true
+}
+
+func (r *rig) want(main, floor bool, why string) {
+	r.t.Helper()
+	if r.m.Hold || r.f.Hold || r.m.On != main || r.f.On != floor {
+		r.t.Fatalf("%s: main %+v, floor %+v; want main=%v floor=%v", why, r.m, r.f, main, floor)
+	}
+}
+
+func TestStartupGraceThenFailSafe(t *testing.T) {
+	r := newRig(t)
+	r.run(30 * time.Second)
+	if !r.m.Hold || !r.f.Hold {
+		t.Fatalf("during grace: %+v %+v; want both held", r.m, r.f)
+	}
+	r.run(time.Minute)
+	r.want(true, false, "no stove sensor after the grace period")
+	if !r.m.Forced {
+		t.Fatal("fail-safe run not marked forced")
+	}
+}
+
+func TestMainPumpHysteresisAndMinRun(t *testing.T) {
+	r := newRig(t)
+	r.temps(71, 25)
+	r.run(time.Minute)
+	r.want(false, false, "71 °C is below the 72 °C start")
+	r.temps(72, 25)
+	r.run(5 * time.Second)
+	r.want(true, false, "72 °C starts the main pump")
+	r.temps(69, 25)
+	r.run(time.Minute)
+	r.want(true, false, "below 70 °C but inside the minimum run time")
+	r.run(3 * time.Minute)
+	r.want(false, false, "below 70 °C after the minimum run time")
+	r.temps(71, 25)
+	r.run(time.Minute)
+	r.want(false, false, "71 °C does not restart (needs 72)")
+}
+
+func TestOverheatBeatsManualOff(t *testing.T) {
+	r := newRig(t)
+	r.in.MainMode = modeOff
+	r.temps(85, 25)
+	r.run(time.Minute)
+	r.want(false, false, "manual off at 85 °C")
+	r.temps(90, 25)
+	r.run(5 * time.Second)
+	r.want(true, false, "overheat forces the main pump on")
+	r.in.StoveOK = false
+	r.run(time.Minute)
+	r.want(true, false, "a dead stove sensor keeps it forced on")
+}
+
+func TestFloorPumpNeedsSteadyFireAndCoolReturn(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 25)
+	r.run(10 * time.Minute)
+	r.want(true, false, "fire lit 10 minutes ago is not yet steady")
+	r.run(6 * time.Minute)
+	r.want(true, true, "16 minutes at 75 °C is steady")
+	if !strings.Contains(r.f.Reason, "stove 75.0") {
+		t.Fatalf("reason %q", r.f.Reason)
+	}
+
+	r.temps(75, 40.5)
+	r.run(5 * time.Second)
+	r.want(true, false, "floor return above 40 °C stops the floor pump at once")
+	r.temps(75, 38)
+	r.run(10 * time.Minute)
+	r.want(true, false, "38 °C return is still above the 37 °C restart")
+	r.temps(75, 36)
+	r.run(5 * time.Second)
+	r.want(true, true, "return cooled to 36 °C")
+
+	r.temps(68, 30)
+	r.run(4 * time.Minute)
+	r.want(false, false, "stove below 70 °C stops both after the minimum run")
+}
+
+func TestFloorPumpWaitsOutUnsteadyFire(t *testing.T) {
+	r := newRig(t)
+	// Ten minutes hot, five just under 70 °C, then hot again: only about 60%
+	// of the 15-minute window is hot.
+	r.temps(75, 25)
+	r.run(10 * time.Minute)
+	r.temps(69, 25)
+	r.run(5 * time.Minute)
+	r.temps(73, 25)
+	r.run(time.Minute)
+	if r.f.On || r.c.Stability.Fraction >= 0.75 {
+		t.Fatalf("floor %+v with stability %+v", r.f, r.c.Stability)
+	}
+}
+
+func TestFloorProtection(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 25)
+	r.in.FloorRetOK = false
+	r.run(20 * time.Minute)
+	r.want(true, false, "no floor return reading keeps the floor pump off")
+
+	r.in.FloorMode = modeOn
+	r.run(5 * time.Second)
+	r.want(true, true, "manual on without a return sensor is the user's call")
+	r.temps(75, 45)
+	r.run(5 * time.Second)
+	r.want(true, false, "manual on still stops for an overheated floor")
+	if !r.f.Forced {
+		t.Fatal("override not marked forced")
+	}
+}
+
+func TestSeedKeepsStabilityAcrossRestart(t *testing.T) {
+	r := newRig(t)
+	for m := 20; m > 0; m-- {
+		r.c.Seed(r.in.Now.Add(-time.Duration(m)*time.Minute), 76)
+	}
+	r.temps(76, 25)
+	r.run(5 * time.Second)
+	r.want(true, true, "a restart during a steady fire resumes the floor pump")
+}
