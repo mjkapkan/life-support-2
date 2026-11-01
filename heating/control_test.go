@@ -151,3 +151,49 @@ func TestSeedKeepsStabilityAcrossRestart(t *testing.T) {
 	r.run(5 * time.Second)
 	r.want(true, true, "a restart during a steady fire resumes the floor pump")
 }
+
+func TestHouseTargetPausesBothPumps(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 30)
+	r.in.Room, r.in.RoomOK = 20, true
+	r.run(16 * time.Minute)
+	r.want(true, true, "steady fire, cool house")
+
+	r.in.Room = 22 // the 22 °C target
+	r.run(5 * time.Second)
+	r.want(false, true, "house at target stops the main pump; the floor pump is inside its minimum run")
+	r.run(3 * time.Minute)
+	r.want(false, false, "house at target stops both pumps")
+	if !strings.Contains(r.m.Reason, "resumes at or below 21.5 °C") {
+		t.Fatalf("reason %q", r.m.Reason)
+	}
+
+	r.in.Room = 21.7
+	r.run(10 * time.Minute)
+	r.want(false, false, "21.7 °C is inside the 0.5 °C band")
+	r.in.Room = 21.5
+	r.run(5 * time.Second)
+	r.want(true, true, "21.5 °C resumes heating")
+
+	r.in.RoomOK = false
+	r.in.Room = 25
+	r.run(time.Minute)
+	r.want(true, true, "without a room reading the house target is not applied")
+}
+
+func TestOverheatOverridesWarmHouse(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 30)
+	r.in.Room, r.in.RoomOK = 23, true
+	r.run(5 * time.Minute)
+	r.want(false, false, "warm house: no heating")
+	r.temps(90, 30)
+	r.run(5 * time.Second)
+	r.want(true, false, "90 °C forces the main pump on although the house is warm")
+	r.temps(86, 30)
+	r.run(5 * time.Minute)
+	r.want(true, false, "the override holds until the stove is 5 °C below the limit")
+	r.temps(84.9, 30)
+	r.run(5 * time.Second)
+	r.want(false, false, "cooled below 85 °C, the warm house stops the pump again")
+}

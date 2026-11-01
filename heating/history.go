@@ -35,12 +35,15 @@ type row struct {
 	v []float32 // by column; NaN or past the end = no value
 }
 
+// openHistory keeps day files in dir; with dir "" history lives in memory only.
 func openHistory(dir string, days, ramHours int) (*History, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
 	h := &History{dir: dir, days: days, col: map[string]int{}, ring: make([]row, ramHours*60)}
-	h.load(now().Add(-time.Duration(ramHours) * time.Hour))
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		h.load(now().Add(-time.Duration(ramHours) * time.Hour))
+	}
 	return h, nil
 }
 
@@ -95,6 +98,9 @@ func (h *History) Record(t time.Time, vals map[string]float64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.push(t.Unix(), vals)
+	if h.dir == "" {
+		return
+	}
 	f, err := os.OpenFile(h.file(t), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err == nil {
 		_, err = f.Write(line)
@@ -269,6 +275,23 @@ func (h *History) WriteJSON(w io.Writer, since time.Time, maxPoints int) error {
 func (h *History) Export(w io.Writer, from, to int64) error {
 	bw := bufio.NewWriter(w)
 	bw.WriteString("# unix_time,id=value,... one line per minute; pump:* are 1/0\n")
+	if h.dir == "" { // in memory only: export what the ring holds
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.each(from, func(r row) {
+			if r.t > to {
+				return
+			}
+			bw.Write(strconv.AppendInt(nil, r.t, 10))
+			for i, v := range r.v {
+				if !math.IsNaN(float64(v)) {
+					fmt.Fprintf(bw, ",%s=%.2f", h.ids[i], v)
+				}
+			}
+			bw.WriteByte('\n')
+		})
+		return bw.Flush()
+	}
 	for d := time.Unix(from, 0).UTC().Truncate(24 * time.Hour); d.Unix() <= to; d = d.Add(24 * time.Hour) {
 		f, err := os.Open(h.file(d))
 		if err != nil {

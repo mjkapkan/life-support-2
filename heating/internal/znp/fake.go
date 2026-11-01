@@ -32,11 +32,14 @@ type FakePlug struct {
 
 func NewFake() *Fake { return &Fake{nv: map[uint16][]byte{}} }
 
-// AddPlug adds a plug that joins the next time pairing is opened.
-func (f *Fake) AddPlug(ieee uint64, vendor, model string) {
+// AddPlug adds a plug that joins the next time pairing is opened, and
+// returns the short address it will have.
+func (f *Fake) AddPlug(ieee uint64, vendor, model string) uint16 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.plugs = append(f.plugs, &FakePlug{IEEE: ieee, NWK: uint16(ieee)&0x7FFF | 0x1000, Vendor: vendor, Model: model})
+	nwk := uint16(ieee)&0x7FFF | 0x1000
+	f.plugs = append(f.plugs, &FakePlug{IEEE: ieee, NWK: nwk, Vendor: vendor, Model: model})
+	return nwk
 }
 
 // MarkJoined puts a plug on the network without pairing, as a real plug

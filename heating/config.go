@@ -36,24 +36,28 @@ var sensorRoles = []string{"", roleStove, roleStoveReturn, roleFloorSupply, role
 
 // Settings are the control thresholds, editable from the web page.
 type Settings struct {
-	MainOn            float64 `json:"main_on"`             // main pump starts at or above (°C)
-	MainOff           float64 `json:"main_off"`            // main pump stops below (°C)
-	Overheat          float64 `json:"overheat"`            // main pump forced on at or above, whatever the mode
-	StableWindowMin   int     `json:"stable_window_min"`   // floor pump: look-back window
-	StableFraction    float64 `json:"stable_fraction"`     // floor pump: share of that window at or above MainOff
-	FloorReturnMax    float64 `json:"floor_return_max"`    // floor pump stops above
-	FloorReturnResume float64 `json:"floor_return_resume"` // floor pump may restart at or below
-	MinRunSec         int     `json:"min_run_sec"`         // a pump that started runs at least this long
-	MinRestSec        int     `json:"min_rest_sec"`        // the floor pump rests at least this long
-	SensorTimeoutSec  int     `json:"sensor_timeout_sec"`  // a reading older than this counts as a fault
+	MainOn           float64 `json:"main_on"`            // main pump starts at or above (°C)
+	MainOff          float64 `json:"main_off"`           // main pump stops below (°C)
+	Overheat         float64 `json:"overheat"`           // main pump forced on at or above, whatever the mode
+	StableWindowMin  int     `json:"stable_window_min"`  // floor pump: look-back window
+	StableFraction   float64 `json:"stable_fraction"`    // floor pump: share of that window at or above MainOff
+	FloorTarget      float64 `json:"floor_target"`       // floor return: the floor pump stops above this
+	FloorBand        float64 `json:"floor_band"`         // ... and may restart at or below FloorTarget-FloorBand
+	RoomTarget       float64 `json:"room_target"`        // house (room sensor): both pumps pause at or above
+	RoomBand         float64 `json:"room_band"`          // ... and resumes at or below RoomTarget-RoomBand
+	MinRunSec        int     `json:"min_run_sec"`        // a pump that started runs at least this long
+	MinRestSec       int     `json:"min_rest_sec"`       // the floor pump rests at least this long
+	SensorTimeoutSec int     `json:"sensor_timeout_sec"` // a reading older than this counts as a fault
+	ReadIntervalSec  int     `json:"read_interval_sec"`  // how often the sensors are read and pumps decided
 }
 
 func defaultSettings() Settings {
 	return Settings{
 		MainOn: 72, MainOff: 70, Overheat: 90,
 		StableWindowMin: 15, StableFraction: 0.75,
-		FloorReturnMax: 40, FloorReturnResume: 37,
-		MinRunSec: 180, MinRestSec: 180, SensorTimeoutSec: 60,
+		FloorTarget: 40, FloorBand: 3,
+		RoomTarget: 22, RoomBand: 0.5,
+		MinRunSec: 180, MinRestSec: 180, SensorTimeoutSec: 60, ReadIntervalSec: 5,
 	}
 }
 
@@ -63,8 +67,10 @@ func (s Settings) validate() error {
 		return errors.New("main pump: the stop temperature must be at least 30 °C and below the start temperature")
 	case s.Overheat <= s.MainOn || s.Overheat > 110:
 		return errors.New("overheat limit must be above the start temperature and at most 110 °C")
-	case s.FloorReturnResume >= s.FloorReturnMax || s.FloorReturnMax > 60:
-		return errors.New("floor return: the restart temperature must be below the limit, and the limit at most 60 °C")
+	case s.FloorTarget < 20 || s.FloorTarget > 55 || s.FloorBand < 0.5 || s.FloorBand > 10:
+		return errors.New("floor heating: the target must be 20 to 55 °C and the restart band 0.5 to 10 °C")
+	case s.RoomTarget < 5 || s.RoomTarget > 30 || s.RoomBand < 0.1 || s.RoomBand > 3:
+		return errors.New("house: the target must be 5 to 30 °C and the restart band 0.1 to 3 °C")
 	case s.StableWindowMin < 2 || s.StableWindowMin > 120:
 		return errors.New("stability window must be 2 to 120 minutes")
 	case s.StableFraction <= 0 || s.StableFraction > 1:
@@ -73,6 +79,8 @@ func (s Settings) validate() error {
 		return errors.New("minimum run and rest times must be 0 to 3600 s")
 	case s.SensorTimeoutSec < 10 || s.SensorTimeoutSec > 600:
 		return errors.New("sensor timeout must be 10 to 600 s")
+	case s.ReadIntervalSec < 2 || s.ReadIntervalSec > 60 || s.ReadIntervalSec*2 > s.SensorTimeoutSec:
+		return errors.New("read interval must be 2 to 60 s and at most half the sensor timeout")
 	}
 	return nil
 }
@@ -81,6 +89,9 @@ type SensorConf struct {
 	ID   string `json:"id"` // 1-Wire ROM, hex
 	Name string `json:"name"`
 	Role string `json:"role"`
+	// Offset is added to every reading, to calibrate one sensor against another
+	// or against a reference thermometer.
+	Offset float64 `json:"offset"`
 }
 
 type PlugConf struct {
@@ -101,7 +112,6 @@ type Config struct {
 	HistoryRAMHours int               `json:"history_ram_hours"`  // hours kept in memory for the chart
 	MemLimitMB      int               `json:"mem_limit_mb"`
 	OneWirePort     string            `json:"onewire_port"` // "auto", /dev/ttyUSBn or usb:VID:PID[:SERIAL]
-	ReadIntervalSec int               `json:"read_interval_sec"`
 	ZigbeePort      string            `json:"zigbee_port"`
 	ZigbeeChannel   int               `json:"zigbee_channel"`
 	ZigbeePanID     uint16            `json:"zigbee_pan_id"`
@@ -116,8 +126,8 @@ type Config struct {
 func defaultConfig() Config {
 	return Config{
 		Listen: ":8080", HistoryDays: 14, HistoryRAMHours: 48, MemLimitMB: 16,
-		OneWirePort: "auto", ReadIntervalSec: 5,
-		ZigbeePort: "auto", ZigbeeChannel: 15,
+		OneWirePort: "auto",
+		ZigbeePort:  "auto", ZigbeeChannel: 15,
 		Control: defaultSettings(),
 		Modes:   map[string]string{pumpMain: modeAuto, pumpFloor: modeAuto},
 	}
@@ -171,14 +181,17 @@ type Store struct {
 
 func loadConfig(path string) (*Store, error) {
 	c := defaultConfig()
-	b, err := os.ReadFile(path)
-	fresh := errors.Is(err, fs.ErrNotExist)
-	if err != nil && !fresh {
-		return nil, err
-	}
-	if err == nil {
-		if err := json.Unmarshal(b, &c); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+	fresh := path == "" // no file: keep the configuration in memory only
+	if !fresh {
+		b, err := os.ReadFile(path)
+		fresh = errors.Is(err, fs.ErrNotExist)
+		if err != nil && !fresh {
+			return nil, err
+		}
+		if err == nil {
+			if err := json.Unmarshal(b, &c); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
 		}
 	}
 	// A new network gets a random PAN ID, extended PAN ID and key rather
@@ -249,6 +262,9 @@ func (s *Store) Update(fn func(*Config) error) error {
 }
 
 func (s *Store) save() error {
+	if s.path == "" {
+		return nil
+	}
 	b, err := json.MarshalIndent(s.c, "", "  ")
 	if err != nil {
 		return err

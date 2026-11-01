@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -87,14 +89,14 @@ type pumpView struct {
 
 type sensorView struct {
 	Reading
-	Name string `json:"name"`
-	Role string `json:"role"`
+	Name   string  `json:"name"`
+	Role   string  `json:"role"`
+	Offset float64 `json:"offset"`
 }
 
 func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	cfg := a.store.Get()
-	timeout := time.Duration(cfg.Control.SensorTimeoutSec) * time.Second
-	readings := a.sensors.Snapshot(timeout)
+	readings := a.readings(cfg)
 	a.mu.Lock()
 	decisions := map[string]Decision{pumpMain: a.main, pumpFloor: a.floor}
 	stability := a.stability
@@ -103,9 +105,11 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Now       int64        `json:"now"`
 		Uptime    int64        `json:"uptime"`
-		Sim       bool         `json:"sim"`
+		Sim       *simStatus   `json:"sim"`
 		Alarms    []string     `json:"alarms"`
 		Stove     *float64     `json:"stove"`
+		Room      *float64     `json:"room"`
+		FloorRet  *float64     `json:"floor_return"`
 		Stability Stability    `json:"stability"`
 		Pumps     []pumpView   `json:"pumps"`
 		Sensors   []sensorView `json:"sensors"`
@@ -130,16 +134,21 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Sys  uint64 `json:"sys"`
 		} `json:"mem"`
 	}
-	v.Now, v.Uptime, v.Sim = now().Unix(), int64(now().Sub(a.started).Seconds()), a.sim != nil
+	v.Now, v.Uptime = now().Unix(), int64(now().Sub(a.started).Seconds())
+	if a.sim != nil {
+		v.Sim = a.sim.Status()
+	}
 	v.Roles, v.Settings, v.Events = sensorRoles, cfg.Control, a.events.Recent(40)
 	v.Stability = stability
-	if t, ok := roleTemp(cfg, readings, roleStove); ok {
-		v.Stove = &t
+	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet} {
+		if t, ok := roleValue(cfg, readings, role); ok {
+			*dst = &t
+		}
 	}
 	for _, rd := range readings {
 		sv := sensorView{Reading: rd}
 		if sc := cfg.sensor(rd.ID); sc != nil {
-			sv.Name, sv.Role = sc.Name, sc.Role
+			sv.Name, sv.Role, sv.Offset = sc.Name, sc.Role, sc.Offset
 		}
 		v.Sensors = append(v.Sensors, sv)
 	}
@@ -171,11 +180,16 @@ func (a *App) alarms(cfg Config, sensors []sensorView, pumps []pumpView, zbStatu
 	if zbStatus != "ready" {
 		out = append(out, "Zigbee: "+zbStatus)
 	}
-	for _, role := range []string{roleStove, roleFloorReturn} {
+	for role, why := range map[string]string{
+		roleStove:       "the main pump runs as a fail-safe",
+		roleFloorReturn: "the floor pump stays off",
+		roleRoom:        "the house target is not applied",
+	} {
 		if !slices.ContainsFunc(cfg.Sensors, func(s SensorConf) bool { return s.Role == role }) {
-			out = append(out, fmt.Sprintf("No sensor has the %s role", strings.ReplaceAll(role, "_", " ")))
+			out = append(out, fmt.Sprintf("No sensor has the %s role, so %s", strings.ReplaceAll(role, "_", " "), why))
 		}
 	}
+	sort.Strings(out)
 	for _, s := range sensors {
 		if s.Role != "" && !s.OK {
 			why := s.Err
@@ -247,7 +261,7 @@ func (a *App) apiMetrics(w http.ResponseWriter, r *http.Request) {
 	cfg := a.store.Get()
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	fmt.Fprintln(w, "# TYPE heating_temperature_celsius gauge")
-	for _, rd := range a.sensors.Snapshot(time.Duration(cfg.Control.SensorTimeoutSec) * time.Second) {
+	for _, rd := range a.readings(cfg) {
 		if !rd.OK {
 			continue
 		}
@@ -318,16 +332,19 @@ func (a *App) setSensor(req SensorConf) error {
 	if len(req.Name) > 40 {
 		return errors.New("name too long")
 	}
+	if math.IsNaN(req.Offset) || req.Offset < -10 || req.Offset > 10 {
+		return errors.New("adjustment must be -10 to +10 °C")
+	}
 	err := a.store.Update(func(c *Config) error {
 		s := c.sensor(req.ID)
 		if s == nil {
 			return errors.New("unknown sensor")
 		}
-		s.Name, s.Role = strings.TrimSpace(req.Name), req.Role
+		s.Name, s.Role, s.Offset = strings.TrimSpace(req.Name), req.Role, math.Round(req.Offset*100)/100
 		return nil
 	})
 	if err == nil {
-		a.events.Add("Sensor %s is now %q (%s)", req.ID, req.Name, orID(req.Role, "no role"))
+		a.events.Add("Sensor %s is now %q (%s, adjusted %+g °C)", req.ID, req.Name, orID(req.Role, "no role"), req.Offset)
 		a.kickControl()
 	}
 	return err
