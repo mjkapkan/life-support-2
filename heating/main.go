@@ -46,6 +46,6 @@ func main() {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
-	a.events.Add("Controller stopping; the plugs keep their state until it runs again")
+	a.events.Add(M("ev.stopping"))
 	srv.Close()
 }

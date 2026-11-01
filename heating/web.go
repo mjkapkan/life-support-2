@@ -3,14 +3,12 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +59,7 @@ func handle[T any](a *App, fn func(T) error) http.HandlerFunc {
 			return
 		}
 		if err := fn(req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, asMsg(err).In(pickLang(r.URL.Query().Get("lang"))), http.StatusBadRequest)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -77,11 +75,11 @@ func writeJSON(w http.ResponseWriter, v any) {
 type plugView struct {
 	PlugConf
 	PlugStatus
+	Error string `json:"error,omitempty"`
 }
 
 type pumpView struct {
 	ID   string `json:"id"`
-	Name string `json:"name"`
 	Mode string `json:"mode"`
 	Decision
 	Plug *plugView `json:"plug"`
@@ -92,9 +90,18 @@ type sensorView struct {
 	Name   string  `json:"name"`
 	Role   string  `json:"role"`
 	Offset float64 `json:"offset"`
+	Error  string  `json:"error,omitempty"`
 }
 
+type eventView struct {
+	T   int64  `json:"t"`
+	Msg string `json:"msg"`
+}
+
+// apiState is everything the page shows; ?lang=en|lt|uk picks the language
+// of the messages in it.
 func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
+	lang := pickLang(r.URL.Query().Get("lang"))
 	cfg := a.store.Get()
 	readings := a.readings(cfg)
 	a.mu.Lock()
@@ -120,6 +127,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Parasitic bool   `json:"parasitic"`
 		} `json:"bus"`
 		Zigbee struct {
+			Ready   bool       `json:"ready"`
 			Status  string     `json:"status"`
 			Port    string     `json:"port"`
 			Version string     `json:"version"`
@@ -127,100 +135,113 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Permit  int        `json:"permit"`
 			Plugs   []plugView `json:"plugs"`
 		} `json:"zigbee"`
-		Settings Settings `json:"settings"`
-		Events   []Event  `json:"events"`
+		Settings Settings    `json:"settings"`
+		Events   []eventView `json:"events"`
 		Mem      struct {
 			Heap uint64 `json:"heap"`
 			Sys  uint64 `json:"sys"`
 		} `json:"mem"`
 	}
 	v.Now, v.Uptime = now().Unix(), int64(now().Sub(a.started).Seconds())
+	v.Alarms, v.Events = []string{}, []eventView{} // [] rather than null for the page
 	if a.sim != nil {
 		v.Sim = a.sim.Status()
 	}
-	v.Roles, v.Settings, v.Events = sensorRoles, cfg.Control, a.events.Recent(40)
-	v.Stability = stability
+	v.Roles, v.Settings, v.Stability = sensorRoles, cfg.Control, stability
+	for _, e := range a.events.Recent(40) {
+		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
+	}
 	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet} {
 		if t, ok := roleValue(cfg, readings, role); ok {
 			*dst = &t
 		}
 	}
 	for _, rd := range readings {
-		sv := sensorView{Reading: rd}
+		sv := sensorView{Reading: rd, Error: rd.Err.In(lang)}
 		if sc := cfg.sensor(rd.ID); sc != nil {
 			sv.Name, sv.Role, sv.Offset = sc.Name, sc.Role, sc.Offset
 		}
 		v.Sensors = append(v.Sensors, sv)
 	}
-	v.Bus.Port, v.Bus.Error, v.Bus.Parasitic = a.sensors.Bus()
-	v.Zigbee.Status, v.Zigbee.Port, v.Zigbee.Version, v.Zigbee.Permit = a.zb.Info()
+	port, busErr, para := a.sensors.Bus()
+	v.Bus.Port, v.Bus.Error, v.Bus.Parasitic = port, busErr.In(lang), para
+	ready, zbStatus, zbPort, zbVersion, permit := a.zb.Info()
+	v.Zigbee.Ready, v.Zigbee.Status, v.Zigbee.Port, v.Zigbee.Version, v.Zigbee.Permit = ready, zbStatus.In(lang), zbPort, zbVersion, permit
 	v.Zigbee.Channel = cfg.ZigbeeChannel
+	plug := func(p PlugConf) *plugView {
+		st := a.zb.Status(p.IEEE)
+		return &plugView{p, st, st.Err.In(lang)}
+	}
 	for _, p := range cfg.Plugs {
-		v.Zigbee.Plugs = append(v.Zigbee.Plugs, plugView{p, a.zb.Status(p.IEEE)})
+		v.Zigbee.Plugs = append(v.Zigbee.Plugs, *plug(p))
 	}
 	for _, id := range []string{pumpMain, pumpFloor} {
-		pv := pumpView{ID: id, Name: pumpName(id), Mode: cfg.Modes[id], Decision: decisions[id]}
+		d := decisions[id]
+		d.Reason = d.Why.In(lang)
+		pv := pumpView{ID: id, Mode: cfg.Modes[id], Decision: d}
 		if p := cfg.plugFor(id); p != nil {
-			pv.Plug = &plugView{*p, a.zb.Status(p.IEEE)}
+			pv.Plug = plug(*p)
 		}
 		v.Pumps = append(v.Pumps, pv)
 	}
-	v.Alarms = a.alarms(cfg, v.Sensors, v.Pumps, v.Zigbee.Status, v.Bus.Error)
+	for _, m := range a.alarms(cfg, readings, decisions, ready, zbStatus, busErr) {
+		v.Alarms = append(v.Alarms, m.In(lang))
+	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	v.Mem.Heap, v.Mem.Sys = ms.HeapAlloc, ms.Sys
 	writeJSON(w, v)
 }
 
-func (a *App) alarms(cfg Config, sensors []sensorView, pumps []pumpView, zbStatus, busErr string) []string {
-	out := []string{}
-	if busErr != "" {
-		out = append(out, "1-Wire bus: "+busErr)
+func (a *App) alarms(cfg Config, readings []Reading, decisions map[string]Decision, zbReady bool, zbStatus, busErr Msg) []Msg {
+	out := []Msg{}
+	if busErr.Key != "" {
+		out = append(out, M("a.bus", busErr))
 	}
-	if zbStatus != "ready" {
-		out = append(out, "Zigbee: "+zbStatus)
+	if !zbReady {
+		out = append(out, M("a.zigbee", zbStatus))
 	}
-	for role, why := range map[string]string{
-		roleStove:       "the main pump runs as a fail-safe",
-		roleFloorReturn: "the floor pump stays off",
-		roleRoom:        "the house target is not applied",
-	} {
+	for _, role := range []string{roleStove, roleFloorReturn, roleRoom} {
 		if !slices.ContainsFunc(cfg.Sensors, func(s SensorConf) bool { return s.Role == role }) {
-			out = append(out, fmt.Sprintf("No sensor has the %s role, so %s", strings.ReplaceAll(role, "_", " "), why))
+			out = append(out, M("a.no_role."+role))
 		}
 	}
-	sort.Strings(out)
-	for _, s := range sensors {
-		if s.Role != "" && !s.OK {
-			why := s.Err
-			if why == "" {
-				why = "no reading yet"
-			}
-			out = append(out, fmt.Sprintf("Sensor %s (%s) has no valid reading: %s", orID(s.Name, s.ID), strings.ReplaceAll(s.Role, "_", " "), why))
+	for _, rd := range readings {
+		sc := cfg.sensor(rd.ID)
+		if sc == nil || sc.Role == "" || rd.OK {
+			continue
 		}
+		why := rd.Err
+		if why.Key == "" {
+			why = M("sensor.no_reading_yet")
+		}
+		out = append(out, M("a.sensor_bad", orID(sc.Name, rd.ID), M("role."+sc.Role), why))
 	}
-	for _, p := range pumps {
-		switch {
-		case p.Forced:
-			out = append(out, p.Name+": "+p.Reason)
+	for _, id := range []string{pumpMain, pumpFloor} {
+		d, name := decisions[id], M("pump."+id)
+		if d.Forced {
+			out = append(out, M("a.pump_forced", name, d.Why))
 		}
-		switch {
-		case p.Plug == nil:
-			out = append(out, "No plug is assigned to the "+strings.ToLower(p.Name))
-		case !p.Plug.Online:
-			out = append(out, p.Name+" plug is not answering")
-		case p.Plug.Known && !p.Hold && p.Plug.Actual != p.On && now().Unix()-p.Since > 120:
-			out = append(out, fmt.Sprintf("%s plug is %s but should be %s", p.Name, onOff(p.Plug.Actual), onOff(p.On)))
+		p := cfg.plugFor(id)
+		if p == nil {
+			out = append(out, M("a.no_plug", name))
+			continue
+		}
+		switch st := a.zb.Status(p.IEEE); {
+		case !st.Online:
+			out = append(out, M("a.plug_silent", name))
+		case st.Known && !d.Hold && st.Actual != d.On && now().Unix()-d.Since > 120:
+			out = append(out, M("a.plug_mismatch", name, onOff(st.Actual), onOff(d.On)))
 		}
 	}
 	return out
 }
 
-func onOff(b bool) string {
+func onOff(b bool) Msg {
 	if b {
-		return "ON"
+		return M("w.ON")
 	}
-	return "OFF"
+	return M("w.OFF")
 }
 
 func orID(name, id string) string {
@@ -299,16 +320,15 @@ func b2i(b bool) int {
 
 func (a *App) setMode(req struct{ Pump, Mode string }) error {
 	if req.Pump != pumpMain && req.Pump != pumpFloor {
-		return errors.New("unknown pump")
+		return errMsg("v.pump")
 	}
 	if req.Mode != modeAuto && req.Mode != modeOn && req.Mode != modeOff {
-		return errors.New("mode must be auto, on or off")
+		return errMsg("v.mode")
 	}
 	if err := a.store.Update(func(c *Config) error { c.Modes[req.Pump] = req.Mode; return nil }); err != nil {
 		return err
 	}
-	word := map[string]string{modeAuto: "automatic", modeOn: "manual ON", modeOff: "manual OFF"}[req.Mode]
-	a.events.Add("%s set to %s from the web page", pumpName(req.Pump), word)
+	a.events.Add(M("ev.mode_set", M("pump."+req.Pump), M("mode."+req.Mode)))
 	a.kickControl()
 	return nil
 }
@@ -320,31 +340,31 @@ func (a *App) setSettings(s Settings) error {
 	if err := a.store.Update(func(c *Config) error { c.Control = s; return nil }); err != nil {
 		return err
 	}
-	a.events.Add("Control settings changed from the web page")
+	a.events.Add(M("ev.settings"))
 	a.kickControl()
 	return nil
 }
 
 func (a *App) setSensor(req SensorConf) error {
 	if !slices.Contains(sensorRoles, req.Role) {
-		return errors.New("unknown role")
+		return errMsg("v.role")
 	}
 	if len(req.Name) > 40 {
-		return errors.New("name too long")
+		return errMsg("v.name")
 	}
 	if math.IsNaN(req.Offset) || req.Offset < -10 || req.Offset > 10 {
-		return errors.New("adjustment must be -10 to +10 °C")
+		return errMsg("v.offset")
 	}
 	err := a.store.Update(func(c *Config) error {
 		s := c.sensor(req.ID)
 		if s == nil {
-			return errors.New("unknown sensor")
+			return errMsg("v.sensor")
 		}
 		s.Name, s.Role, s.Offset = strings.TrimSpace(req.Name), req.Role, math.Round(req.Offset*100)/100
 		return nil
 	})
 	if err == nil {
-		a.events.Add("Sensor %s is now %q (%s, adjusted %+g °C)", req.ID, req.Name, orID(req.Role, "no role"), req.Offset)
+		a.events.Add(M("ev.sensor_set", req.ID, strings.TrimSpace(req.Name), M("role."+req.Role), fmt.Sprintf("%+g", req.Offset)))
 		a.kickControl()
 	}
 	return err
@@ -352,16 +372,16 @@ func (a *App) setSensor(req SensorConf) error {
 
 func (a *App) setPlug(req struct{ IEEE, Name, Role string }) error {
 	if req.Role != "" && req.Role != pumpMain && req.Role != pumpFloor {
-		return errors.New("role must be main, floor or empty")
+		return errMsg("v.plug_role")
 	}
 	var plug PlugConf
 	err := a.store.Update(func(c *Config) error {
 		p := c.plug(req.IEEE)
 		if p == nil {
-			return errors.New("unknown plug")
+			return errMsg("v.plug")
 		}
 		if req.Role != "" && (!p.Switch || p.EP == 0) {
-			return errors.New("this device has no on/off switch")
+			return errMsg("v.no_switch")
 		}
 		for i := range c.Plugs {
 			if c.Plugs[i].Role == req.Role {
@@ -376,8 +396,10 @@ func (a *App) setPlug(req struct{ IEEE, Name, Role string }) error {
 		return err
 	}
 	if req.Role != "" {
-		a.events.Add("Plug %s now drives the %s", req.IEEE, strings.ToLower(pumpName(req.Role)))
+		a.events.Add(M("ev.plug_drives", req.IEEE, M("pump."+req.Role)))
 		go a.zb.SetPowerOnState(plug, req.Role == pumpMain)
+	} else {
+		a.events.Add(M("ev.plug_unused", req.IEEE))
 	}
 	a.kickControl()
 	return nil
@@ -387,13 +409,13 @@ func (a *App) forgetPlug(req struct{ IEEE string }) error {
 	err := a.store.Update(func(c *Config) error {
 		i := slices.IndexFunc(c.Plugs, func(p PlugConf) bool { return p.IEEE == req.IEEE })
 		if i < 0 {
-			return errors.New("unknown plug")
+			return errMsg("v.plug")
 		}
 		c.Plugs = slices.Delete(c.Plugs, i, i+1)
 		return nil
 	})
 	if err == nil {
-		a.events.Add("Plug %s removed from the list (it stays in the Zigbee network until reset)", req.IEEE)
+		a.events.Add(M("ev.plug_removed", req.IEEE))
 	}
 	return err
 }
@@ -403,7 +425,7 @@ func (a *App) pair(req struct{ Seconds int }) error {
 		req.Seconds = 120
 	}
 	if req.Seconds < 10 || req.Seconds > 254 {
-		return errors.New("pairing time must be 10 to 254 seconds")
+		return errMsg("v.pair_time")
 	}
 	return a.zb.PermitJoin(req.Seconds)
 }

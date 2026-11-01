@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"sort"
 	"sync"
@@ -19,7 +18,7 @@ type Reading struct {
 	Age     float64 `json:"age"` // seconds since the last good reading; -1 if never
 	Present bool    `json:"present"`
 	Errors  uint32  `json:"errors"`
-	Err     string  `json:"error,omitempty"`
+	Err     Msg     `json:"-"`
 }
 
 type sensorState struct {
@@ -28,14 +27,14 @@ type sensorState struct {
 	temp    float64 // median of recent: one wild reading cannot move it
 	lastOK  time.Time
 	errors  uint32
-	lastErr string
+	lastErr Msg
 	present bool
 }
 
 // accept validates a reading and folds it into the median filter.
 func (st *sensorState) accept(t float64, at time.Time) error {
 	if t < -55 || t > 125 {
-		return fmt.Errorf("reading %.2f °C is out of range", t)
+		return errMsg("sensor.range", deg(t))
 	}
 	if !st.lastOK.IsZero() && at.Sub(st.lastOK) > time.Minute {
 		st.n = 0 // after a gap, old readings say nothing about now
@@ -43,7 +42,7 @@ func (st *sensorState) accept(t float64, at time.Time) error {
 	// A DS18B20 that lost power returns 85 °C until it converts again. Believe
 	// 85 only when the sensor was already near it.
 	if t == 85 && (st.n == 0 || math.Abs(st.temp-85) > 3) {
-		return errors.New("85 °C power-on value, ignored")
+		return errMsg("sensor.power_on")
 	}
 	copy(st.recent[1:], st.recent[:2])
 	st.recent[0] = t
@@ -66,7 +65,7 @@ type Sensors struct {
 	mu        sync.Mutex
 	byID      map[string]*sensorState
 	port      string
-	busErr    string
+	busErr    Msg
 	parasitic bool
 	rescan    chan struct{}
 
@@ -99,7 +98,7 @@ func (s *Sensors) run() {
 		}
 		err = s.serve(m)
 		s.setBus(name, err)
-		s.events.Add("1-Wire adapter %s failed: %v; reopening", name, err)
+		s.events.Add(M("ev.adapter_failed", name, err))
 		if c, ok := p.(interface{ Close() error }); ok {
 			c.Close()
 		}
@@ -124,7 +123,7 @@ func (s *Sensors) serve(m *onewire.Master) error {
 				para, _ := m.Parasitic()
 				s.mu.Lock()
 				if para != s.parasitic && para {
-					s.events.Add("A sensor runs on parasite power; converting one at a time")
+					s.events.Add(M("ev.parasite"))
 				}
 				s.parasitic = para
 				s.mu.Unlock()
@@ -232,19 +231,16 @@ func (s *Sensors) update(id string, t float64, err error) {
 	}
 	if err != nil {
 		st.errors++
-		st.lastErr = err.Error()
+		st.lastErr = asMsg(err)
 		return
 	}
-	st.lastErr = ""
+	st.lastErr = Msg{}
 }
 
 func (s *Sensors) setBus(port string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.port, s.busErr = port, ""
-	if err != nil {
-		s.busErr = err.Error()
-	}
+	s.port, s.busErr = port, asMsg(err)
 }
 
 // Snapshot returns every known sensor; a reading older than timeout is not OK.
@@ -265,7 +261,7 @@ func (s *Sensors) Snapshot(timeout time.Duration) []Reading {
 	return out
 }
 
-func (s *Sensors) Bus() (port, err string, parasitic bool) {
+func (s *Sensors) Bus() (port string, err Msg, parasitic bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.port, s.busErr, s.parasitic

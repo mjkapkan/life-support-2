@@ -15,6 +15,11 @@ same 1-Wire adapter, so only one of them can run at a time.
 | Main | stove ≥ 72 °C; house ≤ 21.5 °C | stove < 70 °C or house ≥ 22 °C, each after at least 3 min of running |
 | Floor heating | stove ≥ 72 °C; a steady fire (stove ≥ 70 °C for 75 % of the last 15 min); floor return ≤ 37 °C; house ≤ 21.5 °C; rested ≥ 3 min | stove < 70 °C or house ≥ 22 °C (each after 3 min of running); floor return > 40 °C (at once) |
 
+The page opens on a home screen with just the house temperature, its −/+
+target, and the stove temperature (plus any alarm). *Details* opens
+everything else: the floor target, both pumps and their modes, the chart,
+sensors, plugs, settings and events.
+
 The page has −/+ controls for the two targets: the **house target** (22 °C,
 read from the sensor with the room role, e.g. the living room) and the
 **floor target** (40 °C on the floor return pipe). Each has a restart band
@@ -49,6 +54,16 @@ A sensor reading is used only when its CRC is good and it is in range. The
 85 °C power-on value is ignored unless the sensor was already near 85 °C, and
 a median of the last three readings means one wild reading cannot switch a
 pump.
+
+### Languages
+
+English, Lithuanian and Ukrainian, chosen in the page header and remembered
+per browser. A link can pick one: `http://<router>:8080/?lang=lt` (or
+`?lang=uk`). The controller writes its own messages (pump reasons, alarms,
+events, errors) in the page's language. Those messages live in `i18n.go`,
+and the page's own text in `ui/index.html`. A test checks that every message
+exists in all three languages with the same placeholders. The translations
+were written without a native speaker's review.
 
 ## Hardware
 

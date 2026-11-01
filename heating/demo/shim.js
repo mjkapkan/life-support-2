@@ -35,16 +35,9 @@
     window.open(URL.createObjectURL(new Blob([await r.text()], {type: 'text/plain'})), '_blank');
   });
 
+  // The page carries the notice in its three languages; show it here only.
   document.addEventListener('DOMContentLoaded', () => {
-    const style = document.createElement('style');
-    style.textContent = '.demo{background:var(--card);border:1px solid var(--accent);border-radius:12px;padding:12px 16px;font-size:14px}';
-    document.head.appendChild(style);
-    const note = document.createElement('div');
-    note.className = 'demo';
-    note.innerHTML = '<b>Test version.</b> The stove, sensors and plugs are simulated in your browser and time runs faster. ' +
-      'Nothing here controls real equipment; reloading the page starts over.';
-    document.querySelector('main').prepend(note);
-    const s = document.getElementById('status');
-    if (s) s.textContent = 'starting simulator…';
+    const note = document.getElementById('demoNote');
+    if (note) note.hidden = false;
   });
 })();

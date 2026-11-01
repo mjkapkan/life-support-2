@@ -33,25 +33,21 @@ type Sim struct {
 }
 
 var simSensors = []struct {
-	role, name string
-	serial     uint64
+	role   string
+	serial uint64
 }{
-	{roleStove, "Stove flow", 1},
-	{roleStoveReturn, "Stove return", 2},
-	{roleFloorSupply, "Floor supply", 3},
-	{roleFloorReturn, "Floor return", 4},
-	{roleRoom, "Living room", 5},
-	{roleOutdoor, "Outdoor", 6},
+	{roleStove, 1}, {roleStoveReturn, 2}, {roleFloorSupply, 3},
+	{roleFloorReturn, 4}, {roleRoom, 5}, {roleOutdoor, 6},
 }
 
 // Two plugs start paired to the pumps; the third joins when pairing is opened.
 var simPlugs = []struct {
-	pump, name, vendor, model string
-	ieee                      uint64
+	pump, vendor, model string
+	ieee                uint64
 }{
-	{pumpMain, "Main pump plug", "IKEA of Sweden", "TRETAKT Smart plug", 0x000D6FFFFE5A1001},
-	{pumpFloor, "Floor pump plug", "SONOFF", "BASICZBR3", 0x00124B0024C1F002},
-	{"", "", "IKEA of Sweden", "TRETAKT Smart plug", 0x000D6FFFFE5A1003},
+	{pumpMain, "IKEA of Sweden", "TRETAKT Smart plug", 0x000D6FFFFE5A1001},
+	{pumpFloor, "SONOFF", "BASICZBR3", 0x00124B0024C1F002},
+	{"", "IKEA of Sweden", "TRETAKT Smart plug", 0x000D6FFFFE5A1003},
 }
 
 func newSim(store *Store, speed float64) *Sim {
@@ -78,12 +74,13 @@ func newSim(store *Store, speed float64) *Sim {
 	if fresh {
 		store.Update(func(c *Config) error {
 			for _, d := range simSensors {
-				c.Sensors = append(c.Sensors, SensorConf{ID: s.roms[d.role].String(), Name: d.name, Role: d.role})
+				// No names: the page then shows each role in the reader's language.
+				c.Sensors = append(c.Sensors, SensorConf{ID: s.roms[d.role].String(), Role: d.role})
 			}
 			for _, p := range simPlugs {
 				if p.pump != "" {
 					c.Plugs = append(c.Plugs, PlugConf{IEEE: ieeeString(p.ieee), NWK: nwk[p.ieee], EP: 1, Switch: true,
-						Name: p.name, Role: p.pump, Vendor: p.vendor, Model: p.model})
+						Role: p.pump, Vendor: p.vendor, Model: p.model})
 				}
 			}
 			return nil

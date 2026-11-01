@@ -90,8 +90,8 @@ func TestFloorPumpNeedsSteadyFireAndCoolReturn(t *testing.T) {
 	r.want(true, false, "fire lit 10 minutes ago is not yet steady")
 	r.run(6 * time.Minute)
 	r.want(true, true, "16 minutes at 75 °C is steady")
-	if !strings.Contains(r.f.Reason, "stove 75.0") {
-		t.Fatalf("reason %q", r.f.Reason)
+	if !strings.Contains(r.f.Why.String(), "stove 75.0") {
+		t.Fatalf("reason %q", r.f.Why.String())
 	}
 
 	r.temps(75, 40.5)
@@ -164,8 +164,8 @@ func TestHouseTargetPausesBothPumps(t *testing.T) {
 	r.want(false, true, "house at target stops the main pump; the floor pump is inside its minimum run")
 	r.run(3 * time.Minute)
 	r.want(false, false, "house at target stops both pumps")
-	if !strings.Contains(r.m.Reason, "resumes at or below 21.5 °C") {
-		t.Fatalf("reason %q", r.m.Reason)
+	if !strings.Contains(r.m.Why.String(), "resumes at or below 21.5 °C") {
+		t.Fatalf("reason %q", r.m.Why.String())
 	}
 
 	r.in.Room = 21.7

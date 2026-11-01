@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -19,7 +18,7 @@ const plugOffline = 3 * time.Minute // no answer for this long counts as offline
 type plugRuntime struct {
 	actual, known bool // relay state as last read from the plug
 	lastOK        time.Time
-	lastErr       string
+	lastErr       Msg
 	lqi           uint8
 	want, wantSet bool
 	sentAt        time.Time
@@ -36,7 +35,7 @@ type Zigbee struct {
 	events      *EventLog
 	open        func() (io.ReadWriteCloser, string, error)
 	coord       *znp.Coordinator
-	status      string
+	status      Msg
 	port        string
 	version     string
 	permitUntil time.Time
@@ -47,7 +46,7 @@ type Zigbee struct {
 }
 
 func newZigbee(store *Store, events *EventLog, open func() (io.ReadWriteCloser, string, error)) *Zigbee {
-	return &Zigbee{store: store, events: events, open: open, status: "starting",
+	return &Zigbee{store: store, events: events, open: open, status: M("zb.starting"),
 		plugs: map[string]*plugRuntime{}, pending: map[byte]chan znp.ZCL{}, kick: make(chan struct{}, 1)}
 }
 
@@ -67,7 +66,7 @@ func (z *Zigbee) rt(ieee string) *plugRuntime {
 	return r
 }
 
-func (z *Zigbee) setStatus(s string) {
+func (z *Zigbee) setStatus(s Msg) {
 	z.mu.Lock()
 	z.status = s
 	z.mu.Unlock()
@@ -83,12 +82,12 @@ func (z *Zigbee) run() {
 	for {
 		rw, port, err := z.open()
 		if err != nil {
-			z.setStatus("no stick: " + err.Error())
+			z.setStatus(M("zb.no_stick", err))
 			sleep(15 * time.Second)
 			continue
 		}
 		z.mu.Lock()
-		z.status, z.port = "starting", port
+		z.status, z.port = M("zb.starting"), port
 		z.mu.Unlock()
 		nw, err := z.store.Get().network()
 		c := znp.New(rw, log.Printf)
@@ -96,21 +95,21 @@ func (z *Zigbee) run() {
 			err = c.Start(nw)
 		}
 		if err != nil {
-			z.setStatus("start failed: " + err.Error())
-			z.events.Add("Zigbee stick on %s did not start: %v", port, err)
+			z.setStatus(M("zb.start_failed", err))
+			z.events.Add(M("ev.zb_start_failed", port, err))
 			rw.Close()
 			sleep(15 * time.Second)
 			continue
 		}
 		z.mu.Lock()
-		z.coord, z.status, z.version = c, "ready", c.Version
+		z.coord, z.status, z.version = c, M("zb.ready"), c.Version
 		z.mu.Unlock()
-		z.events.Add("Zigbee coordinator ready on %s (%s, channel %d)", port, c.Version, nw.Channel)
+		z.events.Add(M("ev.zb_ready", port, c.Version, nw.Channel))
 		err = z.serve(c)
 		z.mu.Lock()
-		z.coord, z.status = nil, "reconnecting: "+err.Error()
+		z.coord, z.status = nil, M("zb.reconnecting", err)
 		z.mu.Unlock()
-		z.events.Add("Zigbee link lost: %v", err)
+		z.events.Add(M("ev.zb_lost", err))
 		rw.Close()
 		sleep(5 * time.Second)
 	}
@@ -147,7 +146,7 @@ func (z *Zigbee) serve(c *znp.Coordinator) error {
 func (z *Zigbee) handle(c *znp.Coordinator, ev any) {
 	switch e := ev.(type) {
 	case znp.Joining:
-		z.events.Add("Zigbee device %s is joining", ieeeString(e.IEEE))
+		z.events.Add(M("ev.zb_joining", ieeeString(e.IEEE)))
 	case znp.Announce:
 		ieee := ieeeString(e.IEEE)
 		var known *PlugConf
@@ -166,12 +165,12 @@ func (z *Zigbee) handle(c *znp.Coordinator, ev any) {
 			go z.interview(c, e.NWK, ieee)
 		}
 	case znp.Left:
-		z.events.Add("Zigbee device %s left the network", ieeeString(e.IEEE))
+		z.events.Add(M("ev.zb_left", ieeeString(e.IEEE)))
 	case znp.Message:
 		z.message(e)
 	case znp.StateChange:
 		if e.State != 9 {
-			z.events.Add("Zigbee coordinator state changed to %d", e.State)
+			z.events.Add(M("ev.zb_state", e.State))
 		}
 	}
 }
@@ -229,7 +228,7 @@ func (z *Zigbee) request(c *znp.Coordinator, nwk uint16, ep uint8, cluster uint1
 	case f := <-ch:
 		return f, nil
 	case <-time.After(10 * time.Second):
-		return znp.ZCL{}, errors.New("no reply")
+		return znp.ZCL{}, errMsg("plug.no_reply")
 	}
 }
 
@@ -266,7 +265,7 @@ func (z *Zigbee) interview(c *znp.Coordinator, nwk uint16, ieee string) {
 		time.Sleep(2 * time.Second)
 	}
 	if err != nil {
-		z.events.Add("Zigbee device %s joined but did not answer the interview: %v", ieee, err)
+		z.events.Add(M("ev.interview_failed", ieee, err))
 		return
 	}
 	var ep uint8
@@ -303,11 +302,11 @@ func (z *Zigbee) interview(c *znp.Coordinator, nwk uint16, ieee string) {
 		p.NWK, p.EP, p.Switch, p.Vendor, p.Model = nwk, ep, isSwitch, vendor, model
 		return nil
 	})
-	kind := "an on/off switch"
+	key := "ev.new_switch"
 	if !isSwitch {
-		kind = "not an on/off switch, so it cannot drive a pump"
+		key = "ev.new_other"
 	}
-	z.events.Add("New Zigbee device %s: %s %s, %s", ieee, vendor, model, kind)
+	z.events.Add(M(key, ieee, vendor, model))
 }
 
 // SetWant records what the controller wants a pump to do.
@@ -382,10 +381,10 @@ func (z *Zigbee) drive(c *znp.Coordinator, p PlugConf, pump string, send, want b
 	recovered := false
 	if err != nil {
 		r.failures++
-		r.lastErr = err.Error()
+		r.lastErr = asMsg(err)
 	} else {
 		recovered = r.failures > 0 // pairs with the "did not answer" event
-		r.failures, r.lastErr, r.lastOK = 0, "", now()
+		r.failures, r.lastErr, r.lastOK = 0, Msg{}, now()
 		for _, a := range znp.ParseAttributes(f.Payload, true) {
 			if a.ID == znp.AttrOnOff && a.Status == 0 && len(a.Value) == 1 {
 				r.actual, r.known = a.Value[0] != 0, true
@@ -397,9 +396,9 @@ func (z *Zigbee) drive(c *znp.Coordinator, p PlugConf, pump string, send, want b
 
 	switch {
 	case recovered:
-		z.events.Add("%s plug answers again", pumpName(pump))
+		z.events.Add(M("ev.plug_back", M("pump."+pump)))
 	case failures == 1:
-		z.events.Add("%s plug did not answer: %v", pumpName(pump), err)
+		z.events.Add(M("ev.plug_silent", M("pump."+pump), err))
 	case failures > 0 && failures%3 == 0:
 		// It may have rejoined under a new short address while we were not listening.
 		if nwk, err := c.NwkAddr(parseIEEE(p.IEEE)); err == nil && nwk != p.NWK {
@@ -409,7 +408,7 @@ func (z *Zigbee) drive(c *znp.Coordinator, p PlugConf, pump string, send, want b
 				}
 				return nil
 			})
-			z.events.Add("%s plug moved to address %04X", pumpName(pump), nwk)
+			z.events.Add(M("ev.plug_moved", M("pump."+pump), fmt.Sprintf("%04X", nwk)))
 		}
 	}
 }
@@ -421,27 +420,27 @@ func (z *Zigbee) SetPowerOnState(p PlugConf, on bool) {
 	if c == nil {
 		return
 	}
-	v, word := byte(0), "off"
+	v, word := byte(0), "ev.poweron_off"
 	if on {
-		v, word = 1, "on"
+		v, word = 1, "ev.poweron_on"
 	}
 	f, err := z.request(c, p.NWK, p.EP, znp.ClusterOnOff, func(seq byte) []byte {
 		return znp.WriteAttribute(seq, znp.AttrStartUpOnOff, znp.TypeEnum8, []byte{v})
 	})
 	switch {
 	case err != nil:
-		z.events.Add("Plug %s: could not set its power-on state: %v", p.IEEE, err)
+		z.events.Add(M("ev.poweron_failed", p.IEEE, err))
 	case f.Cmd != znp.CmdWriteAttrRsp || len(f.Payload) == 0 || f.Payload[0] != 0:
-		z.events.Add("Plug %s does not support a power-on state; after a power cut it uses its own default", p.IEEE)
+		z.events.Add(M("ev.poweron_unsupported", p.IEEE))
 	default:
-		z.events.Add("Plug %s will switch %s when power returns", p.IEEE, word)
+		z.events.Add(M(word, p.IEEE))
 	}
 }
 
 func (z *Zigbee) PermitJoin(seconds int) error {
 	c := z.coordinator()
 	if c == nil {
-		return errors.New("the Zigbee stick is not ready")
+		return errMsg("v.zb_not_ready")
 	}
 	if err := c.PermitJoin(uint8(seconds)); err != nil {
 		return err
@@ -449,17 +448,17 @@ func (z *Zigbee) PermitJoin(seconds int) error {
 	z.mu.Lock()
 	z.permitUntil = now().Add(time.Duration(seconds) * time.Second)
 	z.mu.Unlock()
-	z.events.Add("Pairing open for %d s: hold the plug's button until its light blinks", seconds)
+	z.events.Add(M("ev.pairing", seconds))
 	return nil
 }
 
 // PlugStatus is a plug's live state for the page.
 type PlugStatus struct {
-	Online bool   `json:"online"`
-	Known  bool   `json:"known"`
-	Actual bool   `json:"actual"`
-	LQI    uint8  `json:"lqi"`
-	Err    string `json:"error,omitempty"`
+	Online bool  `json:"online"`
+	Known  bool  `json:"known"`
+	Actual bool  `json:"actual"`
+	LQI    uint8 `json:"lqi"`
+	Err    Msg   `json:"-"`
 }
 
 func (z *Zigbee) Status(ieee string) PlugStatus {
@@ -472,18 +471,11 @@ func (z *Zigbee) Status(ieee string) PlugStatus {
 	return PlugStatus{Online: !r.lastOK.IsZero() && now().Sub(r.lastOK) < plugOffline, Known: r.known, Actual: r.actual, LQI: r.lqi, Err: r.lastErr}
 }
 
-func (z *Zigbee) Info() (status, port, version string, permitLeft int) {
+func (z *Zigbee) Info() (ready bool, status Msg, port, version string, permitLeft int) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	if left := z.permitUntil.Sub(now()); left > 0 {
 		permitLeft = int(left.Seconds())
 	}
-	return z.status, z.port, z.version, permitLeft
-}
-
-func pumpName(p string) string {
-	if p == pumpFloor {
-		return "Floor pump"
-	}
-	return "Main pump"
+	return z.coord != nil, z.status, z.port, z.version, permitLeft
 }

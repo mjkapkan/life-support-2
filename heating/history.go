@@ -318,8 +318,8 @@ type EventLog struct {
 }
 
 type Event struct {
-	T   int64  `json:"t"`
-	Msg string `json:"msg"`
+	T   int64
+	Msg Msg
 }
 
 const maxEvents = 200
@@ -331,7 +331,7 @@ func openEvents(path string) *EventLog {
 		for sc.Scan() {
 			ts, msg, ok := strings.Cut(sc.Text(), " ")
 			if t, err := time.Parse(time.RFC3339, ts); err == nil && ok {
-				l.keep(Event{t.Unix(), msg})
+				l.keep(Event{t.Unix(), Msg{Key: msg}}) // shown as written, in English
 			}
 		}
 		f.Close()
@@ -346,9 +346,9 @@ func (l *EventLog) keep(e Event) {
 	l.ring = append(l.ring, e)
 }
 
-func (l *EventLog) Add(format string, args ...any) {
-	e := Event{now().Unix(), fmt.Sprintf(format, args...)}
-	log.Print(e.Msg)
+func (l *EventLog) Add(m Msg) {
+	e := Event{now().Unix(), m}
+	log.Print(m)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.keep(e)
@@ -359,7 +359,7 @@ func (l *EventLog) Add(format string, args ...any) {
 		os.Rename(l.path, l.path+".1")
 	}
 	if f, err := os.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644); err == nil {
-		fmt.Fprintf(f, "%s %s\n", time.Unix(e.T, 0).UTC().Format(time.RFC3339), e.Msg)
+		fmt.Fprintf(f, "%s %s\n", time.Unix(e.T, 0).UTC().Format(time.RFC3339), m)
 		f.Close()
 	}
 }

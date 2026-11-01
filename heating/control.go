@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -10,8 +9,9 @@ type Decision struct {
 	On     bool   `json:"on"`
 	Hold   bool   `json:"hold"`   // no decision yet: leave the plug as it is
 	Forced bool   `json:"forced"` // a safety rule overrides the mode
-	Reason string `json:"reason"`
-	Since  int64  `json:"since"` // when On last changed (unix seconds)
+	Why    Msg    `json:"-"`
+	Reason string `json:"reason"` // Why, written out in the page's language
+	Since  int64  `json:"since"`  // when On last changed (unix seconds)
 }
 
 // Inputs are one control step's view of the world. A temperature is only
@@ -119,14 +119,10 @@ func (c *Controller) Step(in Inputs, s Settings) (main, floor Decision) {
 	return c.main.apply(c.decideMain(in, s, grace), in.Now), c.floor.apply(c.decideFloor(in, s, grace), in.Now)
 }
 
-func on(format string, a ...any) Decision {
-	return Decision{On: true, Reason: fmt.Sprintf(format, a...)}
-}
-func off(format string, a ...any) Decision { return Decision{Reason: fmt.Sprintf(format, a...)} }
+func on(key string, a ...any) Decision  { return Decision{On: true, Why: M(key, a...)} }
+func off(key string, a ...any) Decision { return Decision{Why: M(key, a...)} }
 
 func forced(d Decision) Decision { d.Forced = true; return d }
-
-func left(d time.Duration) string { return d.Round(time.Second).String() }
 
 // overheatMargin is how far below the overheat limit the stove must cool
 // before the override lets go, so it does not toggle at the limit.
@@ -137,39 +133,39 @@ func (c *Controller) decideMain(in Inputs, s Settings, grace bool) Decision {
 	c.overheated = in.StoveOK && (in.Stove >= s.Overheat || c.overheated && in.Stove >= s.Overheat-overheatMargin)
 	switch {
 	case !in.StoveOK && grace:
-		return Decision{Hold: true, Reason: "waiting for the first stove reading"}
+		return Decision{Hold: true, Why: M("c.wait_first_stove")}
 	case !in.StoveOK:
 		// A wood fire cannot be switched off: without a reading, keep water moving.
-		return forced(on("no valid stove reading, running as a fail-safe"))
+		return forced(on("c.failsafe"))
 	case c.overheated:
-		return forced(on("stove %.1f °C: overheat limit %g °C, runs until below %g °C", in.Stove, s.Overheat, s.Overheat-overheatMargin))
+		return forced(on("c.overheat", deg(in.Stove), s.Overheat, s.Overheat-overheatMargin))
 	case in.MainMode == modeOn:
-		return on("manual: on")
+		return on("c.manual_on")
 	case in.MainMode == modeOff:
-		return off("manual: off")
+		return off("c.manual_off")
 	}
 	if c.main.decided && c.main.on {
-		var stop string
+		var stop Msg
 		switch {
 		case in.Stove < s.MainOff:
-			stop = fmt.Sprintf("stove %.1f °C dropped below %g °C", in.Stove, s.MainOff)
+			stop = M("c.stove_dropped", deg(in.Stove), s.MainOff)
 		case in.RoomOK && in.Room >= s.RoomTarget:
-			stop = fmt.Sprintf("house %.1f °C reached its %g °C target", in.Room, s.RoomTarget)
+			stop = M("c.house_reached", deg(in.Room), s.RoomTarget)
 		default:
-			return on("stove %.1f °C; stops below %g °C", in.Stove, s.MainOff)
+			return on("c.stove_running", deg(in.Stove), s.MainOff)
 		}
 		if ran := in.Now.Sub(c.main.since); ran < minRun {
-			return on("%s; minimum run time, %s left", stop, left(minRun-ran))
+			return on("c.min_run", stop, dur(minRun-ran))
 		}
-		return off("%s", stop)
+		return Decision{Why: stop}
 	}
 	switch {
 	case in.RoomOK && in.Room > s.RoomTarget-s.RoomBand:
-		return off("house %.1f °C is warm enough; heating resumes at or below %g °C", in.Room, s.RoomTarget-s.RoomBand)
+		return off("c.house_warm", deg(in.Room), s.RoomTarget-s.RoomBand)
 	case in.Stove >= s.MainOn:
-		return on("stove %.1f °C reached %g °C", in.Stove, s.MainOn)
+		return on("c.stove_reached", deg(in.Stove), s.MainOn)
 	}
-	return off("stove %.1f °C; starts at %g °C", in.Stove, s.MainOn)
+	return off("c.stove_starts_at", deg(in.Stove), s.MainOn)
 }
 
 func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
@@ -178,51 +174,51 @@ func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
 	hot := in.FloorRetOK && in.FloorReturn > s.FloorTarget
 	switch {
 	case in.FloorMode == modeOff:
-		return off("manual: off")
+		return off("c.manual_off")
 	case in.FloorMode == modeOn && hot:
-		return forced(off("manual on overridden: floor return %.1f °C is above the %g °C floor target", in.FloorReturn, s.FloorTarget))
+		return forced(off("c.manual_on_hot", deg(in.FloorReturn), s.FloorTarget))
 	case in.FloorMode == modeOn:
-		return on("manual: on")
+		return on("c.manual_on")
 	case (!in.StoveOK || !in.FloorRetOK) && grace:
-		return Decision{Hold: true, Reason: "waiting for the first readings"}
+		return Decision{Hold: true, Why: M("c.wait_first")}
 	case !in.StoveOK:
-		return off("no valid stove reading")
+		return off("c.no_stove")
 	case !in.FloorRetOK:
-		return off("no valid floor return reading, so the floor cannot be protected")
+		return off("c.no_floor_ret")
 	case hot:
-		return off("floor return %.1f °C is above the %g °C floor target", in.FloorReturn, s.FloorTarget)
+		return off("c.floor_hot", deg(in.FloorReturn), s.FloorTarget)
 	}
 	if c.floor.decided && c.floor.on {
-		var stop string
+		var stop Msg
 		switch {
 		case in.Stove < s.MainOff:
-			stop = fmt.Sprintf("stove %.1f °C dropped below %g °C", in.Stove, s.MainOff)
+			stop = M("c.stove_dropped", deg(in.Stove), s.MainOff)
 		case in.RoomOK && in.Room >= s.RoomTarget:
-			stop = fmt.Sprintf("house %.1f °C reached its %g °C target", in.Room, s.RoomTarget)
+			stop = M("c.house_reached", deg(in.Room), s.RoomTarget)
 		default:
-			return on("stove %.1f °C, floor return %.1f °C", in.Stove, in.FloorReturn)
+			return on("c.floor_running", deg(in.Stove), deg(in.FloorReturn))
 		}
 		if ran := in.Now.Sub(c.floor.since); ran < minRun {
-			return on("%s; minimum run time, %s left", stop, left(minRun-ran))
+			return on("c.min_run", stop, dur(minRun-ran))
 		}
-		return off("%s", stop)
+		return Decision{Why: stop}
 	}
 	st := c.Stability
+	pct := func(f float64) int { return int(f*100 + 0.5) }
 	rested := in.Now.Sub(c.floor.since)
 	switch {
 	case in.FloorReturn > s.FloorTarget-s.FloorBand:
-		return off("floor return %.1f °C; restarts at or below %g °C", in.FloorReturn, s.FloorTarget-s.FloorBand)
+		return off("c.floor_restart", deg(in.FloorReturn), s.FloorTarget-s.FloorBand)
 	case in.RoomOK && in.Room > s.RoomTarget-s.RoomBand:
-		return off("house %.1f °C is warm enough; floor heating resumes at or below %g °C", in.Room, s.RoomTarget-s.RoomBand)
+		return off("c.house_warm", deg(in.Room), s.RoomTarget-s.RoomBand)
 	case in.Stove < s.MainOn:
-		return off("stove %.1f °C; needs %g °C and a steady fire", in.Stove, s.MainOn)
+		return off("c.needs_steady", deg(in.Stove), s.MainOn)
 	case !st.Covered:
-		return off("watching the fire: needs %d minutes of stove readings", s.StableWindowMin)
+		return off("c.watching", s.StableWindowMin)
 	case st.Fraction < s.StableFraction:
-		return off("stove at or above %g °C for %.0f%% of the last %d min; needs %.0f%%",
-			s.MainOff, st.Fraction*100, s.StableWindowMin, s.StableFraction*100)
+		return off("c.not_steady", s.MainOff, pct(st.Fraction), s.StableWindowMin, pct(s.StableFraction))
 	case c.floor.decided && rested < minRest:
-		return off("minimum rest time, %s left", left(minRest-rested))
+		return off("c.min_rest", dur(minRest-rested))
 	}
-	return on("steady fire: at or above %g °C for %.0f%% of the last %d min", s.MainOff, st.Fraction*100, s.StableWindowMin)
+	return on("c.steady", s.MainOff, pct(st.Fraction), s.StableWindowMin)
 }

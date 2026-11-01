@@ -64,23 +64,23 @@ func defaultSettings() Settings {
 func (s Settings) validate() error {
 	switch {
 	case s.MainOff < 30 || s.MainOff >= s.MainOn:
-		return errors.New("main pump: the stop temperature must be at least 30 °C and below the start temperature")
+		return errMsg("v.main")
 	case s.Overheat <= s.MainOn || s.Overheat > 110:
-		return errors.New("overheat limit must be above the start temperature and at most 110 °C")
+		return errMsg("v.overheat")
 	case s.FloorTarget < 20 || s.FloorTarget > 55 || s.FloorBand < 0.5 || s.FloorBand > 10:
-		return errors.New("floor heating: the target must be 20 to 55 °C and the restart band 0.5 to 10 °C")
+		return errMsg("v.floor")
 	case s.RoomTarget < 5 || s.RoomTarget > 30 || s.RoomBand < 0.1 || s.RoomBand > 3:
-		return errors.New("house: the target must be 5 to 30 °C and the restart band 0.1 to 3 °C")
+		return errMsg("v.house")
 	case s.StableWindowMin < 2 || s.StableWindowMin > 120:
-		return errors.New("stability window must be 2 to 120 minutes")
+		return errMsg("v.window")
 	case s.StableFraction <= 0 || s.StableFraction > 1:
-		return errors.New("stability share must be between 0 and 1")
+		return errMsg("v.share")
 	case s.MinRunSec < 0 || s.MinRunSec > 3600 || s.MinRestSec < 0 || s.MinRestSec > 3600:
-		return errors.New("minimum run and rest times must be 0 to 3600 s")
+		return errMsg("v.minrun")
 	case s.SensorTimeoutSec < 10 || s.SensorTimeoutSec > 600:
-		return errors.New("sensor timeout must be 10 to 600 s")
+		return errMsg("v.timeout")
 	case s.ReadIntervalSec < 2 || s.ReadIntervalSec > 60 || s.ReadIntervalSec*2 > s.SensorTimeoutSec:
-		return errors.New("read interval must be 2 to 60 s and at most half the sensor timeout")
+		return errMsg("v.interval")
 	}
 	return nil
 }

@@ -107,7 +107,7 @@ func newApp(configPath, dataDir string, sim bool, simSpeed float64) (*App, error
 	}
 	a.hist.Column(stoveIDs, now().Add(-2*time.Hour), a.ctl.Seed)
 
-	a.events.Add("Controller started (%s)", map[bool]string{true: "simulation", false: "hardware"}[a.sim != nil])
+	a.events.Add(M("ev.started", M(map[bool]string{true: "ev.mode_sim", false: "ev.mode_hw"}[a.sim != nil])))
 	go a.sensors.run()
 	go a.zb.run()
 	go a.controlLoop()
@@ -122,7 +122,7 @@ func (a *App) sensorFound(id string) {
 		}
 		return nil
 	})
-	a.events.Add("New sensor %s on the bus; give it a name and a role", id)
+	a.events.Add(M("ev.new_sensor", id))
 }
 
 func (a *App) kickControl() {
@@ -206,11 +206,7 @@ func (a *App) logChange(pump string, prev, cur Decision) {
 	if cur.Hold || prev.Since != 0 && prev.On == cur.On && prev.Forced == cur.Forced {
 		return
 	}
-	state := "OFF"
-	if cur.On {
-		state = "ON"
-	}
-	a.events.Add("%s %s: %s", pumpName(pump), state, cur.Reason)
+	a.events.Add(M("ev.pump_change", M("pump."+pump), onOff(cur.On), cur.Why))
 }
 
 func (a *App) record(t time.Time) {
