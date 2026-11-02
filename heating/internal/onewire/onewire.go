@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 )
@@ -165,7 +166,7 @@ func (m *Master) Search() ([]ROM, error) {
 	var roms []ROM
 	var prev ROM
 	last := -1 // bit where the previous pass took the 0 branch last
-	for {
+	for pass := 1; ; pass++ {
 		if err := m.reset(); err != nil {
 			if errors.Is(err, ErrNoPresence) && len(roms) == 0 {
 				return nil, nil
@@ -214,9 +215,13 @@ func (m *Master) Search() ([]ROM, error) {
 		if crc8(rom[:7]) != rom[7] {
 			return roms, fmt.Errorf("onewire: search read %s: %w", rom, ErrCRC)
 		}
-		roms = append(roms, rom)
+		// A misread bit on a noisy bus can steer a pass down a path already
+		// taken: never report a device twice.
+		if !slices.Contains(roms, rom) {
+			roms = append(roms, rom)
+		}
 		prev, last = rom, zero
-		if last < 0 || len(roms) >= 64 {
+		if last < 0 || len(roms) >= 64 || pass >= 128 {
 			return roms, nil
 		}
 	}

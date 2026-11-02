@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"slices"
 	"time"
 
 	"heating/internal/onewire"
@@ -95,7 +96,25 @@ func checkBus(spec string, rounds, expect int) int {
 // busReport does the reading for checkBus. expect > 0 is how many sensors
 // should be on the bus.
 func busReport(w io.Writer, m *onewire.Master, rounds, expect int) int {
-	roms, err := m.Search()
+	// The union of a few searches: one misread bit can neither hide a sensor
+	// nor list one twice.
+	var roms []onewire.ROM
+	var err error
+	for try := 0; try < 3; try++ {
+		found, e := m.Search()
+		if e != nil {
+			err = e
+			continue
+		}
+		for _, r := range found {
+			if !slices.Contains(roms, r) {
+				roms = append(roms, r)
+			}
+		}
+	}
+	if len(roms) > 0 {
+		err = nil
+	}
 	switch {
 	case err != nil:
 		fmt.Fprintf(w, "Searching the bus failed: %v\n", err)
@@ -162,7 +181,7 @@ func busReport(w io.Writer, m *onewire.Master, rounds, expect int) int {
 			}
 		}
 		if round%10 == 0 { // a search reads many more bits than a temperature, so it shows marginal wiring first
-			if found, err := m.Search(); err != nil || len(found) != len(roms) {
+			if found, err := m.Search(); err != nil || len(found) != len(roms) || slices.ContainsFunc(roms, func(r onewire.ROM) bool { return !slices.Contains(found, r) }) {
 				missed++
 				line += fmt.Sprintf("   search found %d of %d", len(found), len(roms))
 			}
