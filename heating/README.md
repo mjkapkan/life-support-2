@@ -239,30 +239,25 @@ the hardware, and they speak the same wire protocols. Its state goes to
 `{"sensor":"stove","present":false}`, `{"plug":"main","online":false}` or
 `{"stove":95}`.
 
-## Not yet proven on hardware
+## Tested on hardware
+
+First tested on 2026-11-02 on a Linux laptop. The hardware was wired as for
+the router: a SONOFF ZBDongle-P (Z-Stack 3.x.0, 2.7.1, build 20210708), a
+Prolific PL2303 USB-serial adapter with bare DS18B20s, and an IKEA TRETAKT
+plug.
+
+- **Proven:**
+  - The stick: reset, wake-up, firmware check, and forming the network.
+  - Pairing the plug and identifying its make and model.
+  - Setting the plug's state after a power cut (the TRETAKT accepts it).
+  - Switching the plug and reading its relay back.
+  - Search and readings over the 1-Wire bus.
+- **Still to prove:**
+  - Memory use and behaviour on the router itself (MIPS, 32 MB).
+  - A SONOFF BASICZBR3 as the second plug.
+  - Long runs, and the controller recovering after the stick or adapter is
+    unplugged.
 
 The simulators were written from the same reading of the protocols as the
-code, so they test the program's logic and plumbing, not the protocol
-constants. Check these at first start:
-
-- **Zigbee network formation and joining.** The stick is configured with
-  `PRECFGKEYS_ENABLE=1` and our own network key. If plugs are seen joining
-  but never finish the interview, suspect that setting first.
-- **Stick reset at open.** The stick is reset via RTS with DTR released (the
-  sequence zigpy-znp uses for this stick), followed by the 0xEF
-  bootloader-skip byte.
-- **1-Wire timing.** The 1-Wire code runs on this USB-serial adapter rather
-  than through `digitemp_DS9097`. If readings fail with CRC errors, try a
-  lower pull-up value or a shorter cable.
-- **Memory on the router.** It has not been measured on the router itself.
-  A 32-bit x86 build stores data with the same sizes as the router's 32-bit
-  MIPS. With a full 48 h chart in RAM and 14 days on disk it measured:
-
-  | Moment | Peak resident memory |
-  |---|---|
-  | Running | about 8 MB |
-  | 48 h chart request (43 KB, about 6 ms) | 7.9 MB |
-  | 14-day CSV export (3.5 MB) | 11.7 MB |
-
-  Memory stays flat however long the requested range is, because history
-  is averaged while it is read.
+code. They test the program's logic, not the protocol constants; real
+hardware is what proves those.

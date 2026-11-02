@@ -169,7 +169,9 @@ func (z *Zigbee) handle(c *znp.Coordinator, ev any) {
 	case znp.Message:
 		z.message(e)
 	case znp.StateChange:
-		if e.State != 9 {
+		// 8 (coordinator starting) and 9 (running) are queued during startup
+		// and arrive once it is over; only other states are news.
+		if e.State != 8 && e.State != 9 {
 			z.events.Add(M("ev.zb_state", e.State))
 		}
 	}
