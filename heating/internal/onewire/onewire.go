@@ -29,13 +29,16 @@ var (
 	ErrShorted    = errors.New("onewire: data line held low (short circuit or missing pull-up)")
 	ErrCRC        = errors.New("onewire: CRC mismatch")
 	ErrNoData     = errors.New("onewire: device did not answer")
+	// ErrSearchLost: partway through a search no device answered a bit, so a
+	// bit was misread or a device dropped off. The next search usually works.
+	ErrSearchLost = errors.New("onewire: search lost track of the devices")
 )
 
 // BusFault reports whether err describes the state of the bus or a device,
 // as opposed to the adapter itself failing.
 func BusFault(err error) bool {
 	return errors.Is(err, ErrNoPresence) || errors.Is(err, ErrShorted) ||
-		errors.Is(err, ErrCRC) || errors.Is(err, ErrNoData)
+		errors.Is(err, ErrCRC) || errors.Is(err, ErrNoData) || errors.Is(err, ErrSearchLost)
 }
 
 // ROM is a device's 64-bit registration number, family code first.
@@ -191,7 +194,7 @@ func (m *Master) Search() ([]ROM, error) {
 			id, cmp := s[len(s)-2], s[len(s)-1]
 			switch {
 			case id == 1 && cmp == 1:
-				return roms, errors.New("onewire: search: no device left on the bus")
+				return roms, ErrSearchLost
 			case id != cmp:
 				dir = int(id)
 			default: // devices disagree on this bit

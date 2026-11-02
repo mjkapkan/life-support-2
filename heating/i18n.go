@@ -111,12 +111,15 @@ func asMsg(err error) Msg {
 		return M("bus.empty")
 	case errors.Is(err, onewire.ErrShorted):
 		return M("bus.shorted")
+	case errors.Is(err, onewire.ErrSearchLost):
+		return M("bus.search_lost")
 	}
 	return M("error", err.Error())
 }
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"bus.search_lost":        "a bus search lost track of the sensors (noise, or a sensor dropping off)",
 		"v.identify":             "the time must be 0 to 600 seconds",
 		"c.floor_ready":          "floor warmed up: floor return {0} °C reached {1} °C",
 		"c.house_first":          "house first: house return {0} °C, floor heating starts at {1} °C",
@@ -243,6 +246,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"bus.search_lost":        "magistralės paieška pametė jutiklius (trukdžiai arba atsijungiantis jutiklis)",
 		"v.identify":             "laikas turi būti 0–600 s",
 		"c.floor_ready":          "grindys įšilo: grindų grįžtamasis {0} °C pasiekė {1} °C",
 		"c.house_first":          "pirmiausia namai: namų grįžtamasis {0} °C, grindų šildymas įsijungs nuo {1} °C",
@@ -364,6 +368,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"bus.search_lost":        "пошук на шині загубив датчики (завади або датчик, що від'єднується)",
 		"v.identify":             "час має бути 0–600 с",
 		"c.floor_ready":          "підлога прогрілася: зворотна лінія підлоги {0} °C досягла {1} °C",
 		"c.house_first":          "спочатку будинок: зворотна лінія будинку {0} °C, тепла підлога ввімкнеться з {1} °C",
