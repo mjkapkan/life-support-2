@@ -117,6 +117,7 @@ func asMsg(err error) Msg {
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"v.identify":             "the time must be 0 to 600 seconds",
 		"c.floor_ready":          "floor warmed up: floor return {0} °C reached {1} °C",
 		"c.house_first":          "house first: house return {0} °C, floor heating starts at {1} °C",
 		"c.floor_first":          "floor first: floor return {0} °C, house heating starts at {1} °C",
@@ -242,6 +243,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"v.identify":             "laikas turi būti 0–600 s",
 		"c.floor_ready":          "grindys įšilo: grindų grįžtamasis {0} °C pasiekė {1} °C",
 		"c.house_first":          "pirmiausia namai: namų grįžtamasis {0} °C, grindų šildymas įsijungs nuo {1} °C",
 		"c.floor_first":          "pirmiausia grindys: grindų grįžtamasis {0} °C, namų šildymas įsijungs nuo {1} °C",
@@ -362,6 +364,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"v.identify":             "час має бути 0–600 с",
 		"c.floor_ready":          "підлога прогрілася: зворотна лінія підлоги {0} °C досягла {1} °C",
 		"c.house_first":          "спочатку будинок: зворотна лінія будинку {0} °C, тепла підлога ввімкнеться з {1} °C",
 		"c.floor_first":          "спочатку підлога: зворотна лінія підлоги {0} °C, опалення будинку ввімкнеться з {1} °C",

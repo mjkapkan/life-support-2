@@ -11,14 +11,14 @@
   --bg: #f3f4f6; --card: #fff; --text: #16191d; --muted: #646b73; --line: #e2e5e9;
   --accent: #c2410c; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --okbg: #dcfce7; --badbg: #fee2e2; --soft: #eef0f2;
   --c-stove: #ea580c; --c-stove_return: #ca8a04; --c-floor_supply: #9333ea; --c-floor_return: #4f46e5;
-  --c-room: #059669; --c-outdoor: #0284c7; --c-house_return: #dc2626; --c-other: #6b7280;
+  --c-room: #059669; --c-outdoor: #0284c7; --c-house_return: #dc2626; --c-other: #6b7280; --warm: #ffedd5;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111315; --card: #1a1d20; --text: #e8eaed; --muted: #9aa1a9; --line: #2a2f34;
     --accent: #f97316; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --okbg: #14361f; --badbg: #3b1515; --soft: #23272b;
     --c-stove: #fb923c; --c-stove_return: #facc15; --c-floor_supply: #c084fc; --c-floor_return: #818cf8;
-    --c-room: #34d399; --c-outdoor: #38bdf8; --c-house_return: #f87171; --c-other: #9ca3af;
+    --c-room: #34d399; --c-outdoor: #38bdf8; --c-house_return: #f87171; --c-other: #9ca3af; --warm: #3b2514;
   }
 }
 /* Mobile first: the base styles are for a phone; wider screens add columns. */
@@ -49,6 +49,18 @@ input[type=checkbox] { width: 22px; min-height: 22px; height: 22px; margin: 0; }
 .alarms { border-color: var(--bad); }
 .alarms ul { margin: 6px 0 0; padding-left: 18px; color: var(--bad); font-size: 15px; }
 .demo { border-color: var(--accent); font-size: 13px; padding: 10px 14px; }
+.finder { border-color: var(--accent); }
+.finder p { margin: 6px 0 4px; }
+.fr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; transition: background .3s, border-color .3s; }
+.fr .nm { font-weight: 600; }
+.fr .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+.fr .tv { font-size: 24px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.fr .dl { font-size: 14px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fr.warm { background: var(--warm); }
+.fr.warmest { border-color: var(--accent); }
+.fr.warmest .dl, .fr .tag { color: var(--accent); font-weight: 700; }
+.fr.silent { opacity: .6; }
+.fr.silent .dl { color: var(--bad); }
 
 /* The home screen: the house temperature, its target, and the stove. */
 .home { text-align: center; padding: 18px 14px 14px; }
@@ -186,6 +198,14 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
   <section id="demoNote" class="card demo" hidden><b data-i18n="demo_b"></b> <span data-i18n="demo_note"></span></section>
   <section id="alarmCard" class="card alarms" hidden><h2 data-i18n="attention">Needs attention</h2><ul id="alarms"></ul></section>
 
+  <section id="finder" class="card finder" hidden>
+    <div class="row"><h2 data-i18n="find_title">Find a sensor by touch</h2><span class="spacer"></span>
+      <button id="findReset" data-i18n="find_reset">Start over</button><button id="findDone" class="primary" data-i18n="find_done">Done</button></div>
+    <p class="small muted" data-i18n="find_help"></p>
+    <div id="findRows"></div>
+    <p class="small muted" id="findCount"></p>
+  </section>
+
   <section class="card home">
     <div class="label" id="roomLabel">House</div>
     <div class="hero" id="room">–</div>
@@ -262,7 +282,7 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 
     <details class="card fold">
       <summary><h2 data-i18n="sensors">Sensors</h2><span class="sum" id="sensorsSum"></span></summary>
-      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button id="rescan" data-i18n="search_bus">Search bus</button></div>
+      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button id="find" data-i18n="find_btn">Find by touch</button><button id="rescan" data-i18n="search_bus">Search bus</button></div>
       <table>
         <thead><tr><th data-i18n="name">Name</th><th data-i18n="role">Role</th><th data-i18n="adjust">Adjust °C</th><th>°C</th><th data-i18n="status">Status</th><th></th></tr></thead>
         <tbody id="sensors"></tbody>
@@ -335,6 +355,10 @@ const L = {
     prio_both_txt: 'Both start together when the stove reaches {0} °C.', house_return: 'House return', ready_at: 'ready at {0} °C',
     house_return_ready: 'House first: floor waits for house return (°C)', floor_return_ready: 'Floor first: house waits for floor return (°C)',
     st_house_first: 'Heating the house first', st_floor_first: 'Heating the floor first', st_floor: 'Heating the floor',
+    find_btn: 'Find by touch', find_title: 'Find a sensor by touch',
+    find_help: 'Hold one sensor in your hand. Its row lights up within a few seconds. A sensor whose row never lights up is not connected. Sensors are read every second while this is open.',
+    find_count: '{0} sensors answer.', find_reset: 'Start over', find_done: 'Done', find_this: 'this one', find_errors: '{0} errors',
+    find_silent: 'not answering', sensor_n: 'Sensor {0}',
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
@@ -378,6 +402,10 @@ const L = {
     prio_both_txt: 'Abu įsijungia kartu, kai katilas pasiekia {0} °C.', house_return: 'Namų grįžtamasis', ready_at: 'paruošta nuo {0} °C',
     house_return_ready: 'Pirma namai: grindys laukia namų grįžtamojo (°C)', floor_return_ready: 'Pirma grindys: namai laukia grindų grįžtamojo (°C)',
     st_house_first: 'Pirmiausia šildomi namai', st_floor_first: 'Pirmiausia šildomos grindys', st_floor: 'Šildomos grindys',
+    find_btn: 'Rasti prisilietus', find_title: 'Raskite jutiklį prisilietę',
+    find_help: 'Paimkite vieną jutiklį į ranką. Per kelias sekundes jo eilutė pasižymės. Jutiklis, kurio eilutė niekada nepasižymi, neprijungtas. Kol tai atidaryta, jutikliai matuojami kas sekundę.',
+    find_count: 'Atsako jutiklių: {0}.', find_reset: 'Iš naujo', find_done: 'Baigti', find_this: 'šis', find_errors: 'klaidų: {0}',
+    find_silent: 'neatsako', sensor_n: 'Jutiklis {0}',
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
@@ -421,6 +449,10 @@ const L = {
     prio_both_txt: 'Обидва вмикаються разом, коли котел досягне {0} °C.', house_return: 'Зворотна лінія будинку', ready_at: 'готово з {0} °C',
     house_return_ready: 'Спочатку будинок: підлога чекає на зворотну лінію будинку (°C)', floor_return_ready: 'Спочатку підлога: будинок чекає на зворотну лінію підлоги (°C)',
     st_house_first: 'Спочатку опалюється будинок', st_floor_first: 'Спочатку опалюється підлога', st_floor: 'Опалюється підлога',
+    find_btn: 'Знайти дотиком', find_title: 'Знайдіть датчик дотиком',
+    find_help: "Візьміть один датчик у руку. За кілька секунд його рядок підсвітиться. Датчик, рядок якого ніколи не підсвічується, не під'єднано. Поки це відкрито, датчики вимірюються щосекунди.",
+    find_count: 'Відповідає датчиків: {0}.', find_reset: 'Спочатку', find_done: 'Готово', find_this: 'цей', find_errors: 'помилок: {0}',
+    find_silent: 'не відповідає', sensor_n: 'Датчик {0}',
     events: 'Події', minute_history: 'Похвилинна історія:', metrics: 'метрики',
   },
 };
@@ -646,8 +678,56 @@ function renderSim(sim) {
   document.querySelectorAll('[data-fault]').forEach(c => { c.checked = sim.faults.includes(c.dataset.fault); });
 }
 
+// The finder reads the sensors every second while it is open. The row of the
+// sensor warmed in the hand lights up; a sensor whose row never lights up is
+// not connected.
+let finder = null;
+
+function openFinder() {
+  finder = {base: {}, errs: {}};
+  const renew = () => post('/api/identify', {seconds: 120}).catch(() => {});
+  renew();
+  finder.renew = setInterval(renew, 60000);
+  finder.poll = setInterval(refresh, 1000);
+  $('#finder').hidden = false;
+  $('#finder').scrollIntoView({behavior: 'smooth', block: 'start'});
+  renderFinder();
+}
+
+function closeFinder() {
+  if (!finder) return;
+  clearInterval(finder.renew);
+  clearInterval(finder.poll);
+  finder = null;
+  $('#finder').hidden = true;
+  post('/api/identify', {seconds: 0}).catch(() => {});
+}
+
+function renderFinder() {
+  if (!finder || !state) return;
+  const list = [...(state.sensors || [])].sort((a, b) => a.id.localeCompare(b.id));
+  for (const s of list) {
+    if (finder.base[s.id] == null && s.ok) { finder.base[s.id] = s.raw; finder.errs[s.id] = s.errors; }
+  }
+  const delta = s => s.ok && finder.base[s.id] != null ? s.raw - finder.base[s.id] : 0;
+  let top = null;
+  for (const s of list) if (delta(s) >= 0.5 && (!top || delta(s) > delta(top))) top = s;
+  $('#findRows').innerHTML = list.map((s, i) => {
+    const d = delta(s), errs = s.errors - (finder.errs[s.id] ?? s.errors);
+    const label = s.name || (s.role ? t('r_' + s.role) : t('sensor_n', i + 1));
+    const cls = !s.ok ? 'silent' : s === top ? 'warm warmest' : d >= 0.5 ? 'warm' : '';
+    return `<div class="fr ${cls}">
+      <div><div class="nm">${esc(label)}${s === top ? ` <span class="tag">← ${t('find_this')}</span>` : ''}</div>
+        <div class="id">…${s.id.slice(-6)}${errs > 0 ? ` · <span style="color:var(--bad)">${t('find_errors', errs)}</span>` : ''}</div></div>
+      <div><div class="tv">${s.ok ? num(s.raw, 1) + ' °C' : '–'}</div>
+        <div class="dl">${s.ok ? (d >= 0 ? '+' : '−') + num(Math.abs(d), 1) + ' °C' : t('find_silent')}</div></div></div>`;
+  }).join('');
+  $('#findCount').textContent = t('find_count', list.filter(s => s.ok).length);
+}
+
 function render() {
   const s = state;
+  renderFinder();
   $('#clock').textContent = new Date(s.now * 1000).toLocaleString(LOCALE[lang], {weekday: 'short', hour: '2-digit', minute: '2-digit'});
   $('#simBadge').hidden = !s.sim;
   s.alarms = s.alarms || [];
@@ -755,7 +835,15 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) return;
   try {
-    if (b.id === 'more') {
+    if (b.id === 'find') {
+      return openFinder();
+    } else if (b.id === 'findDone') {
+      return closeFinder();
+    } else if (b.id === 'findReset') {
+      finder.base = {};
+      finder.errs = {};
+      return renderFinder();
+    } else if (b.id === 'more') {
       $('#details').hidden = !$('#details').hidden;
       showMore();
       if (!$('#details').hidden) { settingsShown = false; if (state) render(); loadHistory(); }
@@ -829,7 +917,7 @@ let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
 
 applyStatic();
-refresh().then(loadHistory);
+refresh().then(() => { if (location.hash === '#find') openFinder(); }).then(loadHistory);
 setInterval(refresh, 5000);
 let ticks = 0; // the chart follows faster in a simulation, where time runs faster
 setInterval(() => { if (state && state.sim || ++ticks % 6 === 0) loadHistory(); }, 10000);

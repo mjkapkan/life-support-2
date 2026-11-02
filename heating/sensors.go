@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"heating/internal/onewire"
@@ -14,6 +15,7 @@ import (
 type Reading struct {
 	ID      string  `json:"id"`
 	Temp    float64 `json:"temp"`
+	Raw     float64 `json:"raw"` // the latest reading, before smoothing: reacts at once, for finding a sensor by touch
 	OK      bool    `json:"ok"`
 	Age     float64 `json:"age"` // seconds since the last good reading; -1 if never
 	Present bool    `json:"present"`
@@ -74,6 +76,31 @@ type Sensors struct {
 	interval    func() time.Duration
 	found       func(id string) // a sensor not seen before
 	events      *EventLog
+	fastUntil   atomic.Int64 // unix ns; until then read every second and search often
+}
+
+// Fast reads the bus every second and searches it every 10 s for d, so a
+// sensor warmed by hand shows at once and a re-connected one appears quickly.
+// d = 0 returns to the normal pace.
+func (s *Sensors) Fast(d time.Duration) {
+	s.fastUntil.Store(time.Now().Add(d).UnixNano())
+	if d > 0 {
+		s.Rescan()
+	}
+}
+
+func (s *Sensors) fast() bool { return time.Now().UnixNano() < s.fastUntil.Load() }
+
+func (s *Sensors) pace() time.Duration {
+	if s.fast() {
+		return time.Second
+	}
+	return scaled(s.interval())
+}
+
+// FastLeft is how long fast reading still lasts.
+func (s *Sensors) FastLeft() time.Duration {
+	return max(0, time.Duration(s.fastUntil.Load()-time.Now().UnixNano()))
 }
 
 func (s *Sensors) Rescan() {
@@ -112,7 +139,11 @@ func (s *Sensors) serve(m *onewire.Master) error {
 	var searched time.Time
 	failures := 0
 	for {
-		if roms == nil || time.Since(searched) > 5*time.Minute {
+		searchEvery := 5 * time.Minute
+		if s.fast() {
+			searchEvery = 10 * time.Second
+		}
+		if roms == nil || time.Since(searched) > searchEvery {
 			found, err := m.Search()
 			searched = time.Now()
 			if err != nil && !onewire.BusFault(err) {
@@ -139,7 +170,7 @@ func (s *Sensors) serve(m *onewire.Master) error {
 			failures = 0
 		}
 		select {
-		case <-time.After(scaled(s.interval())):
+		case <-time.After(s.pace()):
 		case <-s.rescan:
 			roms = nil
 		}
@@ -251,6 +282,9 @@ func (s *Sensors) Snapshot(timeout time.Duration) []Reading {
 	out := make([]Reading, 0, len(s.byID))
 	for id, st := range s.byID {
 		r := Reading{ID: id, Temp: math.Round(st.temp*100) / 100, Present: st.present, Errors: st.errors, Err: st.lastErr, Age: -1}
+		if st.n > 0 {
+			r.Raw = st.recent[0]
+		}
 		if !st.lastOK.IsZero() {
 			r.Age = math.Round(t.Sub(st.lastOK).Seconds())
 			r.OK = t.Sub(st.lastOK) <= timeout

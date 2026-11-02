@@ -32,6 +32,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/plug/forget", handle(a, a.forgetPlug))
 	mux.HandleFunc("POST /api/pair", handle(a, a.pair))
 	mux.HandleFunc("POST /api/rescan", handle(a, func(struct{}) error { a.sensors.Rescan(); return nil }))
+	mux.HandleFunc("POST /api/identify", handle(a, a.identify))
 	if a.sim != nil {
 		mux.HandleFunc("POST /api/sim", handle(a, a.sim.control))
 	}
@@ -122,6 +123,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		Pumps     []pumpView   `json:"pumps"`
 		Sensors   []sensorView `json:"sensors"`
 		Roles     []string     `json:"roles"`
+		Identify  int          `json:"identify"` // seconds of fast reading left
 		Bus       struct {
 			Port      string `json:"port"`
 			Error     string `json:"error"`
@@ -149,6 +151,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		v.Sim = a.sim.Status()
 	}
 	v.Roles, v.Settings, v.Stability = sensorRoles, cfg.Control, stability
+	v.Identify = int(a.sensors.FastLeft().Seconds())
 	for _, e := range a.events.Recent(40) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
@@ -428,6 +431,16 @@ func (a *App) forgetPlug(req struct{ IEEE string }) error {
 		a.events.Add(M("ev.plug_removed", req.IEEE))
 	}
 	return err
+}
+
+// identify reads the sensors every second for a while, to find one by
+// warming it in the hand; {"seconds":0} ends it.
+func (a *App) identify(req struct{ Seconds int }) error {
+	if req.Seconds < 0 || req.Seconds > 600 {
+		return errMsg("v.identify")
+	}
+	a.sensors.Fast(time.Duration(req.Seconds) * time.Second)
+	return nil
 }
 
 func (a *App) pair(req struct{ Seconds int }) error {
