@@ -17,10 +17,10 @@ type Decision struct {
 // Inputs are one control step's view of the world. A temperature is only
 // meaningful when its OK flag is set.
 type Inputs struct {
-	Now                         time.Time
-	Stove, FloorReturn, Room    float64
-	StoveOK, FloorRetOK, RoomOK bool
-	MainMode, FloorMode         string
+	Now                                     time.Time
+	Stove, FloorReturn, Room, HouseReturn   float64
+	StoveOK, FloorRetOK, RoomOK, HouseRetOK bool
+	MainMode, FloorMode                     string
 }
 
 // Stability says how steadily the stove has held its working temperature.
@@ -33,11 +33,15 @@ type Stability struct {
 type pumpState struct {
 	on, decided bool
 	since       time.Time
+	stopped     time.Time // when it last went from running to stopped; zero if it never ran
 }
 
 func (p *pumpState) apply(d Decision, now time.Time) Decision {
 	if !d.Hold {
 		if !p.decided || p.on != d.On {
+			if p.on && !d.On {
+				p.stopped = now
+			}
 			p.on, p.since = d.On, now
 		}
 		p.decided = true
@@ -109,14 +113,17 @@ func (c *Controller) stability(now time.Time, s Settings) Stability {
 	return st
 }
 
-// Step decides both pumps for this moment.
+// Step decides both pumps for this moment. The floor pump is decided first:
+// with the floor first, the main pump waits on it.
 func (c *Controller) Step(in Inputs, s Settings) (main, floor Decision) {
 	if in.StoveOK {
 		c.add(in.Now, in.Stove)
 	}
 	c.Stability = c.stability(in.Now, s)
 	grace := in.Now.Sub(c.start) < time.Duration(s.SensorTimeoutSec)*time.Second
-	return c.main.apply(c.decideMain(in, s, grace), in.Now), c.floor.apply(c.decideFloor(in, s, grace), in.Now)
+	floor = c.floor.apply(c.decideFloor(in, s, grace), in.Now)
+	main = c.main.apply(c.decideMain(in, s, grace), in.Now)
+	return main, floor
 }
 
 func on(key string, a ...any) Decision  { return Decision{On: true, Why: M(key, a...)} }
@@ -162,10 +169,16 @@ func (c *Controller) decideMain(in Inputs, s Settings, grace bool) Decision {
 	switch {
 	case in.RoomOK && in.Room > s.RoomTarget-s.RoomBand:
 		return off("c.house_warm", deg(in.Room), s.RoomTarget-s.RoomBand)
-	case in.Stove >= s.MainOn:
-		return on("c.stove_reached", deg(in.Stove), s.MainOn)
+	case in.Stove < s.MainOn:
+		return off("c.stove_starts_at", deg(in.Stove), s.MainOn)
+	case s.Priority == prioFloor && c.floor.on && in.FloorRetOK && in.FloorReturn < s.FloorReturnReady:
+		// The floor takes the heat first; the overheat override above still
+		// starts this pump if the floor cannot keep up with the fire.
+		return off("c.floor_first", deg(in.FloorReturn), s.FloorReturnReady)
+	case s.Priority == prioFloor && c.floor.on && in.FloorRetOK:
+		return on("c.floor_ready", deg(in.FloorReturn), s.FloorReturnReady)
 	}
-	return off("c.stove_starts_at", deg(in.Stove), s.MainOn)
+	return on("c.stove_reached", deg(in.Stove), s.MainOn)
 }
 
 func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
@@ -205,20 +218,30 @@ func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
 	}
 	st := c.Stability
 	pct := func(f float64) int { return int(f*100 + 0.5) }
-	rested := in.Now.Sub(c.floor.since)
+	rested := in.Now.Sub(c.floor.stopped)
+	houseFirst := s.Priority == prioHouse
 	switch {
 	case in.FloorReturn > s.FloorTarget-s.FloorBand:
 		return off("c.floor_restart", deg(in.FloorReturn), s.FloorTarget-s.FloorBand)
 	case in.RoomOK && in.Room > s.RoomTarget-s.RoomBand:
 		return off("c.house_warm", deg(in.Room), s.RoomTarget-s.RoomBand)
-	case in.Stove < s.MainOn:
+	case in.Stove < s.MainOn && houseFirst:
 		return off("c.needs_steady", deg(in.Stove), s.MainOn)
-	case !st.Covered:
+	case in.Stove < s.MainOn:
+		return off("c.stove_starts_at", deg(in.Stove), s.MainOn)
+	// With the house first, the floor waits for a steady fire and a warm house loop.
+	case houseFirst && !st.Covered:
 		return off("c.watching", s.StableWindowMin)
-	case st.Fraction < s.StableFraction:
+	case houseFirst && st.Fraction < s.StableFraction:
 		return off("c.not_steady", s.MainOff, pct(st.Fraction), s.StableWindowMin, pct(s.StableFraction))
-	case c.floor.decided && rested < minRest:
+	case houseFirst && in.HouseRetOK && in.HouseReturn < s.HouseReturnReady:
+		return off("c.house_first", deg(in.HouseReturn), s.HouseReturnReady)
+	case !c.floor.stopped.IsZero() && rested < minRest:
 		return off("c.min_rest", dur(minRest-rested))
+	case houseFirst && in.HouseRetOK:
+		return on("c.house_ready", deg(in.HouseReturn), s.HouseReturnReady)
+	case houseFirst:
+		return on("c.steady", s.MainOff, pct(st.Fraction), s.StableWindowMin)
 	}
-	return on("c.steady", s.MainOff, pct(st.Fraction), s.StableWindowMin)
+	return on("c.stove_reached", deg(in.Stove), s.MainOn)
 }

@@ -26,13 +26,18 @@ const (
 	roleFloorReturn = "floor_return"
 	roleRoom        = "room"
 	roleOutdoor     = "outdoor"
+	roleHouseReturn = "house_return" // return pipe of the radiator (whole-house) loop
+
+	prioHouse = "house" // heat the whole house first, the floor once the house return is warm
+	prioFloor = "floor" // heat the floor first, the house once the floor return is warm
+	prioBoth  = "both"  // heat both together
 
 	modeAuto = "auto"
 	modeOn   = "on"
 	modeOff  = "off"
 )
 
-var sensorRoles = []string{"", roleStove, roleStoveReturn, roleFloorSupply, roleFloorReturn, roleRoom, roleOutdoor}
+var sensorRoles = []string{"", roleStove, roleHouseReturn, roleStoveReturn, roleFloorSupply, roleFloorReturn, roleRoom, roleOutdoor}
 
 // Settings are the control thresholds, editable from the web page.
 type Settings struct {
@@ -49,6 +54,9 @@ type Settings struct {
 	MinRestSec       int     `json:"min_rest_sec"`       // the floor pump rests at least this long
 	SensorTimeoutSec int     `json:"sensor_timeout_sec"` // a reading older than this counts as a fault
 	ReadIntervalSec  int     `json:"read_interval_sec"`  // how often the sensors are read and pumps decided
+	Priority         string  `json:"priority"`           // prioHouse, prioFloor or prioBoth
+	HouseReturnReady float64 `json:"house_return_ready"` // house first: the floor waits for the house return to reach this
+	FloorReturnReady float64 `json:"floor_return_ready"` // floor first: the house waits for the floor return to reach this
 }
 
 func defaultSettings() Settings {
@@ -58,6 +66,7 @@ func defaultSettings() Settings {
 		FloorTarget: 40, FloorBand: 3,
 		RoomTarget: 22, RoomBand: 0.5,
 		MinRunSec: 180, MinRestSec: 180, SensorTimeoutSec: 60, ReadIntervalSec: 5,
+		Priority: prioHouse, HouseReturnReady: 50, FloorReturnReady: 35,
 	}
 }
 
@@ -81,6 +90,12 @@ func (s Settings) validate() error {
 		return errMsg("v.timeout")
 	case s.ReadIntervalSec < 2 || s.ReadIntervalSec > 60 || s.ReadIntervalSec*2 > s.SensorTimeoutSec:
 		return errMsg("v.interval")
+	case s.Priority != prioHouse && s.Priority != prioFloor && s.Priority != prioBoth:
+		return errMsg("v.priority")
+	case s.HouseReturnReady < 20 || s.HouseReturnReady > 80:
+		return errMsg("v.house_ready")
+	case s.FloorReturnReady < 15 || s.FloorReturnReady >= s.FloorTarget:
+		return errMsg("v.floor_ready")
 	}
 	return nil
 }

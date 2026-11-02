@@ -165,6 +165,7 @@ func (a *App) step() {
 	in.Stove, in.StoveOK = roleValue(cfg, rs, roleStove)
 	in.FloorReturn, in.FloorRetOK = roleValue(cfg, rs, roleFloorReturn)
 	in.Room, in.RoomOK = roleValue(cfg, rs, roleRoom)
+	in.HouseReturn, in.HouseRetOK = roleValue(cfg, rs, roleHouseReturn)
 	m, f := a.ctl.Step(in, cfg.Control)
 
 	a.mu.Lock()

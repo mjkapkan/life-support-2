@@ -10,10 +10,30 @@ same 1-Wire adapter, so only one of them can run at a time.
 
 ## What it does
 
-| Pump | Starts when all hold | Stops when any holds |
+Each pump has an on/off rule. On top of that, a **heating order** chosen in
+*Details* (*Heat first: House / Floor / Both*) decides which loop gets the
+stove's heat first:
+
+| Heat first | Main pump (radiators, whole house) starts | Floor pump starts |
 |---|---|---|
-| Main | stove ≥ 72 °C; house ≤ 21.5 °C | stove < 70 °C or house ≥ 22 °C, each after at least 3 min of running |
-| Floor heating | stove ≥ 72 °C; a steady fire (stove ≥ 70 °C for 75 % of the last 15 min); floor return ≤ 37 °C; house ≤ 21.5 °C; rested ≥ 3 min | stove < 70 °C or house ≥ 22 °C (each after 3 min of running); floor return > 40 °C (at once) |
+| **House** (default) | when the stove reaches 72 °C | once the fire is steady (stove ≥ 70 °C for 75 % of the last 15 min) **and** the house return pipe has reached 50 °C |
+| **Floor** | once the floor pump is running and the floor return has reached 35 °C; straight away if the floor pump is not running | when the stove reaches 72 °C |
+| **Both** | when the stove reaches 72 °C | when the stove reaches 72 °C |
+
+The two ready temperatures (50 °C and 35 °C) are under *Settings → Heating
+order*. Without a house-return sensor, the floor waits for a steady fire
+only. The order decides only which pump starts first. A pump that is already
+running is not stopped because the other loop cooled.
+
+The rules that apply in every order:
+
+| Pump | Also needs, to start | Stops when |
+|---|---|---|
+| Main | house ≤ 21.5 °C | stove < 70 °C or house ≥ 22 °C, each after at least 3 min of running |
+| Floor heating | floor return ≤ 37 °C; house ≤ 21.5 °C; rested ≥ 3 min since it last stopped | stove < 70 °C or house ≥ 22 °C (each after 3 min of running); floor return > 40 °C (at once) |
+
+With the floor first, the main pump can wait while the stove keeps heating.
+The overheat rule below still starts it at 90 °C.
 
 The page opens on a home screen with just the house temperature, its −/+
 target, and the stove temperature (plus any alarm). *Details* opens
@@ -92,7 +112,7 @@ router ── powered USB hub ─┬─ SONOFF ZBDongle-P (CC2652P, Z-Stack 3.x.
 | Stove flow | hot outlet pipe of the stove, as close as possible | **both pumps** (required) |
 | Floor return | return pipe coming back from the floor loop | **floor pump protection** (required) |
 | Floor supply | pipe going into the floor loop | display, history |
-| Stove return | pipe coming back into the stove | display; a big flow/return gap shows heat being delivered |
+| House return | return pipe of the radiator (whole-house) loop | **house first**: the floor waits for it to warm up |
 | Room | main living area, away from radiators | display, history |
 | Outdoor | north wall, shaded | display, history |
 

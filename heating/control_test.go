@@ -197,3 +197,86 @@ func TestOverheatOverridesWarmHouse(t *testing.T) {
 	r.run(5 * time.Second)
 	r.want(false, false, "cooled below 85 °C, the warm house stops the pump again")
 }
+
+func TestHouseFirstWaitsForHouseReturn(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 25)
+	r.in.HouseReturn, r.in.HouseRetOK = 40, true
+	r.run(20 * time.Minute)
+	r.want(true, false, "steady fire, but the house return is only 40 °C")
+	if !strings.Contains(r.f.Why.String(), "floor heating starts at 50 °C") {
+		t.Fatalf("reason %q", r.f.Why.String())
+	}
+	r.in.HouseReturn = 50
+	r.run(5 * time.Second)
+	r.want(true, true, "house return reached 50 °C")
+	r.in.HouseReturn = 45
+	r.run(10 * time.Minute)
+	r.want(true, true, "a running floor pump is not stopped by a cooler house return")
+
+	r = newRig(t)
+	r.temps(75, 25) // no house return sensor
+	r.run(20 * time.Minute)
+	r.want(true, true, "without a house return sensor the floor needs only a steady fire")
+}
+
+func TestFloorFirst(t *testing.T) {
+	r := newRig(t)
+	r.s.Priority = prioFloor
+	r.temps(71, 25)
+	r.run(time.Minute)
+	r.want(false, false, "stove below 72 °C")
+	r.temps(72, 25)
+	r.run(5 * time.Second)
+	r.want(false, true, "floor first: the floor pump starts with the stove, without waiting for a steady fire")
+	if !strings.Contains(r.m.Why.String(), "house heating starts at 35 °C") {
+		t.Fatalf("reason %q", r.m.Why.String())
+	}
+	r.temps(76, 35)
+	r.run(5 * time.Second)
+	r.want(true, true, "floor return reached 35 °C: the house joins")
+	if !strings.Contains(r.m.Why.String(), "floor warmed up") {
+		t.Fatalf("reason %q", r.m.Why.String())
+	}
+
+	r = newRig(t)
+	r.s.Priority = prioFloor
+	r.temps(75, 41)
+	r.run(time.Minute)
+	r.want(true, false, "floor already above its target: the house gets the heat")
+
+	r = newRig(t)
+	r.s.Priority = prioFloor
+	r.temps(72, 25)
+	r.run(time.Minute)
+	r.temps(92, 25)
+	r.run(5 * time.Second)
+	r.want(true, true, "overheat starts the main pump even when the floor comes first")
+}
+
+func TestBothTogether(t *testing.T) {
+	r := newRig(t)
+	r.s.Priority = prioBoth
+	r.temps(72, 25)
+	r.in.HouseReturn, r.in.HouseRetOK = 30, true
+	r.run(5 * time.Second)
+	r.want(true, true, "both start together at 72 °C")
+}
+
+func TestPrioritySettingsValidate(t *testing.T) {
+	s := defaultSettings()
+	if err := s.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []func(*Settings){
+		func(s *Settings) { s.Priority = "garage" },
+		func(s *Settings) { s.HouseReturnReady = 90 },
+		func(s *Settings) { s.FloorReturnReady = s.FloorTarget },
+	} {
+		s := defaultSettings()
+		bad(&s)
+		if s.validate() == nil {
+			t.Errorf("accepted %+v", s)
+		}
+	}
+}

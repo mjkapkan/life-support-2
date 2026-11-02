@@ -11,14 +11,14 @@
   --bg: #f3f4f6; --card: #fff; --text: #16191d; --muted: #646b73; --line: #e2e5e9;
   --accent: #c2410c; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --okbg: #dcfce7; --badbg: #fee2e2; --soft: #eef0f2;
   --c-stove: #ea580c; --c-stove_return: #ca8a04; --c-floor_supply: #9333ea; --c-floor_return: #4f46e5;
-  --c-room: #059669; --c-outdoor: #0284c7; --c-other: #6b7280;
+  --c-room: #059669; --c-outdoor: #0284c7; --c-house_return: #dc2626; --c-other: #6b7280;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111315; --card: #1a1d20; --text: #e8eaed; --muted: #9aa1a9; --line: #2a2f34;
     --accent: #f97316; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --okbg: #14361f; --badbg: #3b1515; --soft: #23272b;
     --c-stove: #fb923c; --c-stove_return: #facc15; --c-floor_supply: #c084fc; --c-floor_return: #818cf8;
-    --c-room: #34d399; --c-outdoor: #38bdf8; --c-other: #9ca3af;
+    --c-room: #34d399; --c-outdoor: #38bdf8; --c-house_return: #f87171; --c-other: #9ca3af;
   }
 }
 /* Mobile first: the base styles are for a phone; wider screens add columns. */
@@ -68,9 +68,12 @@ input[type=checkbox] { width: 22px; min-height: 22px; height: 22px; margin: 0; }
 /* Details: the rest. */
 #details { display: grid; gap: 12px; }
 #details[hidden] { display: none; }
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.tile .label { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .val { font-size: clamp(26px, 9vw, 40px); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 2px 0 6px; white-space: nowrap; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.prio { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.prio .seg { margin-top: 6px; }
+.prio p { margin: 6px 0 0; }
+.tile .label { font-size: 13px; color: var(--muted); line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }
+.tile .val { font-size: clamp(22px, 7vw, 38px); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 2px 0 6px; white-space: nowrap; }
 .tile .val small { font-size: .45em; font-weight: 600; color: var(--muted); margin-left: 2px; }
 .tile .sub { font-size: 12px; color: var(--muted); line-height: 1.3; }
 .bar { height: 5px; background: var(--soft); border-radius: 3px; overflow: hidden; margin: 2px 0 4px; position: relative; }
@@ -200,12 +203,22 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
   <div id="details" hidden>
     <div class="top">
       <section class="card">
+        <div class="prio">
+          <div class="small muted" data-i18n="prio_label">Heat first</div>
+          <div class="seg" id="prio"><button data-prio="house" data-i18n="prio_house"></button><button data-prio="floor" data-i18n="prio_floor"></button><button data-prio="both" data-i18n="prio_both"></button></div>
+          <p class="small muted" id="prioTxt"></p>
+        </div>
         <div class="tiles">
           <div class="tile">
             <div class="label" data-i18n="stove">Stove</div>
             <div class="val" id="stove">–</div>
             <div class="bar"><span id="stabBar"></span><b id="stabMark"></b></div>
             <div class="sub" id="stab"></div>
+          </div>
+          <div class="tile">
+            <div class="label" data-i18n="house_return">House return</div>
+            <div class="val" id="houseRet">–</div>
+            <div class="sub" id="houseSub"></div>
           </div>
           <div class="tile">
             <div class="label" data-i18n="floor_return">Floor return</div>
@@ -304,19 +317,24 @@ const L = {
     name: 'Name', role: 'Role', adjust: 'Adjust °C', status: 'Status', name_ph: 'name', adjust_ph: 'adjust ±°C', save: 'Save',
     s_ago: '{0} s ago', min_ago: '{0} min ago', h_ago: '{0} h ago', never: 'never', not_on_bus: 'not found on the bus', parasite: 'parasite power',
     no_sensors: 'No sensors found. Check the wiring, then press “Search bus”.',
-    r_: '—', r_stove: 'Stove flow', r_stove_return: 'Stove return', r_floor_supply: 'Floor supply', r_floor_return: 'Floor return', r_room: 'Room', r_outdoor: 'Outdoor',
+    r_: '—', r_stove: 'Stove flow', r_stove_return: 'Stove return', r_floor_supply: 'Floor supply', r_floor_return: 'Floor return', r_room: 'Room', r_outdoor: 'Outdoor', r_house_return: 'House return',
     plugs: 'Zigbee plugs', paired: '{0} paired', all_online: 'all online', not_answering: '{0} not answering', channel: 'channel {0}',
     pairing_open: 'pairing open, {0} s left', pair: 'Pair a plug', pairing: 'Pairing…', device: 'Device', drives: 'Drives', not_used: 'Not used',
     online: 'online', not_heard: 'not heard from', relay: 'relay {0}', relay_is_on: 'on', relay_is_off: 'off', link: 'link {0}', remove: 'Remove',
     remove_confirm: 'Remove this plug from the list? It stays paired until you reset it.',
     no_plugs: 'No plugs yet. Press “Pair a plug”, then hold the plug’s button until its light blinks.',
     settings: 'Settings', settings_sum: 'thresholds, targets, timing', save_settings: 'Save settings', saved: 'Saved.', fill_all: 'Fill in every setting',
-    g_stove: 'Stove and main pump', g_floor: 'Floor heating', g_house: 'House', g_sensors: 'Sensors',
+    g_stove: 'Stove and main pump', g_floor: 'Floor heating', g_house: 'House', g_sensors: 'Sensors', g_order: 'Heating order',
     main_on: 'Main pump starts at (°C)', main_off: 'Main pump stops below (°C)', overheat: 'Overheat: main pump forced on at (°C)',
     min_run_sec: 'Minimum run, both pumps (min)', floor_target_l: 'Floor return target (°C)', floor_band: 'Restarts this far below target (°C)',
     stable_window_min: 'Steady-fire window (min)', stable_fraction: 'Steady fire: share of window hot (%)', min_rest_sec: 'Floor pump minimum rest (min)',
     room_target: 'House target (°C)', room_band: 'Heating resumes this far below (°C)',
     read_interval_sec: 'Read the sensors every (s)', sensor_timeout_sec: 'Sensor counts as failed after (s)',
+    prio_label: 'Heat first', prio_house: 'House', prio_floor: 'Floor', prio_both: 'Both',
+    prio_house_txt: 'Floor heating starts once the house return reaches {0} °C.', prio_floor_txt: 'House heating starts once the floor return reaches {0} °C.',
+    prio_both_txt: 'Both start together when the stove reaches {0} °C.', house_return: 'House return', ready_at: 'ready at {0} °C',
+    house_return_ready: 'House first: floor waits for house return (°C)', floor_return_ready: 'Floor first: house waits for floor return (°C)',
+    st_house_first: 'Heating the house first', st_floor_first: 'Heating the floor first', st_floor: 'Heating the floor',
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
@@ -342,19 +360,24 @@ const L = {
     name: 'Pavadinimas', role: 'Paskirtis', adjust: 'Pataisa °C', status: 'Būsena', name_ph: 'pavadinimas', adjust_ph: 'pataisa ±°C', save: 'Išsaugoti',
     s_ago: 'prieš {0} s', min_ago: 'prieš {0} min.', h_ago: 'prieš {0} val.', never: 'niekada', not_on_bus: 'nerastas magistralėje', parasite: 'parazitinis maitinimas',
     no_sensors: 'Jutiklių nerasta. Patikrinkite laidus ir paspauskite „Ieškoti jutiklių“.',
-    r_: '—', r_stove: 'Katilo paduodamasis', r_stove_return: 'Katilo grįžtamasis', r_floor_supply: 'Grindų paduodamasis', r_floor_return: 'Grindų grįžtamasis', r_room: 'Patalpa', r_outdoor: 'Lauke',
+    r_: '—', r_stove: 'Katilo paduodamasis', r_stove_return: 'Katilo grįžtamasis', r_floor_supply: 'Grindų paduodamasis', r_floor_return: 'Grindų grįžtamasis', r_room: 'Patalpa', r_outdoor: 'Lauke', r_house_return: 'Namų grįžtamasis',
     plugs: 'Zigbee kištukai', paired: 'susieta: {0}', all_online: 'visi pasiekiami', not_answering: 'neatsako: {0}', channel: 'kanalas {0}',
     pairing_open: 'susiejimas atidarytas, liko {0} s', pair: 'Susieti kištuką', pairing: 'Susiejama…', device: 'Įrenginys', drives: 'Valdo', not_used: 'Nenaudojamas',
     online: 'pasiekiamas', not_heard: 'negauta žinių', relay: 'relė {0}', relay_is_on: 'įjungta', relay_is_off: 'išjungta', link: 'ryšys {0}', remove: 'Pašalinti',
     remove_confirm: 'Pašalinti šį kištuką iš sąrašo? Jis liks susietas, kol jo neatstatysite.',
     no_plugs: 'Kištukų dar nėra. Paspauskite „Susieti kištuką“, tada laikykite kištuko mygtuką, kol ims mirksėti lemputė.',
     settings: 'Nustatymai', settings_sum: 'ribos, norimos temperatūros, laikai', save_settings: 'Išsaugoti nustatymus', saved: 'Išsaugota.', fill_all: 'Užpildykite visus laukus',
-    g_stove: 'Katilas ir pagrindinis siurblys', g_floor: 'Grindų šildymas', g_house: 'Namai', g_sensors: 'Jutikliai',
+    g_stove: 'Katilas ir pagrindinis siurblys', g_floor: 'Grindų šildymas', g_house: 'Namai', g_sensors: 'Jutikliai', g_order: 'Šildymo eiliškumas',
     main_on: 'Pagrindinis siurblys įsijungia nuo (°C)', main_off: 'Pagrindinis siurblys išsijungia žemiau (°C)', overheat: 'Perkaitimas: pagrindinis siurblys priverstinai įjungiamas nuo (°C)',
     min_run_sec: 'Minimalus veikimo laikas, abu siurbliai (min.)', floor_target_l: 'Grindų grįžtamojo norima (°C)', floor_band: 'Vėl įsijungia tiek žemiau normos (°C)',
     stable_window_min: 'Stabilaus degimo laikotarpis (min.)', stable_fraction: 'Stabilus degimas: karšto laiko dalis (%)', min_rest_sec: 'Grindų siurblio minimali pertrauka (min.)',
     room_target: 'Norima namų temperatūra (°C)', room_band: 'Šildymas atsinaujina tiek žemiau (°C)',
     read_interval_sec: 'Matuoti kas (s)', sensor_timeout_sec: 'Jutiklis laikomas sugedusiu po (s)',
+    prio_label: 'Pirmiausia šildyti', prio_house: 'Namus', prio_floor: 'Grindis', prio_both: 'Abu',
+    prio_house_txt: 'Grindų šildymas įsijungia, kai namų grįžtamasis vanduo pasiekia {0} °C.', prio_floor_txt: 'Namų šildymas įsijungia, kai grindų grįžtamasis vanduo pasiekia {0} °C.',
+    prio_both_txt: 'Abu įsijungia kartu, kai katilas pasiekia {0} °C.', house_return: 'Namų grįžtamasis', ready_at: 'paruošta nuo {0} °C',
+    house_return_ready: 'Pirma namai: grindys laukia namų grįžtamojo (°C)', floor_return_ready: 'Pirma grindys: namai laukia grindų grįžtamojo (°C)',
+    st_house_first: 'Pirmiausia šildomi namai', st_floor_first: 'Pirmiausia šildomos grindys', st_floor: 'Šildomos grindys',
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
@@ -380,19 +403,24 @@ const L = {
     name: 'Назва', role: 'Роль', adjust: 'Поправка °C', status: 'Стан', name_ph: 'назва', adjust_ph: 'поправка ±°C', save: 'Зберегти',
     s_ago: '{0} с тому', min_ago: '{0} хв тому', h_ago: '{0} год тому', never: 'ніколи', not_on_bus: 'не знайдено на шині', parasite: 'паразитне живлення',
     no_sensors: "Датчиків не знайдено. Перевірте з'єднання й натисніть «Шукати датчики».",
-    r_: '—', r_stove: 'Подача котла', r_stove_return: 'Зворотна лінія котла', r_floor_supply: 'Подача підлоги', r_floor_return: 'Зворотна лінія підлоги', r_room: 'Кімната', r_outdoor: 'Надворі',
+    r_: '—', r_stove: 'Подача котла', r_stove_return: 'Зворотна лінія котла', r_floor_supply: 'Подача підлоги', r_floor_return: 'Зворотна лінія підлоги', r_room: 'Кімната', r_outdoor: 'Надворі', r_house_return: 'Зворотна лінія будинку',
     plugs: 'Zigbee-розетки', paired: 'сполучено: {0}', all_online: "усі на зв'язку", not_answering: 'не відповідають: {0}', channel: 'канал {0}',
     pairing_open: 'сполучення відкрите, залишилось {0} с', pair: 'Додати розетку', pairing: 'Сполучення…', device: 'Пристрій', drives: 'Керує', not_used: 'Не використовується',
     online: "на зв'язку", not_heard: "немає зв'язку", relay: 'реле {0}', relay_is_on: 'увімкнено', relay_is_off: 'вимкнено', link: "зв'язок {0}", remove: 'Видалити',
     remove_confirm: 'Видалити цю розетку зі списку? Вона залишиться сполученою, доки ви її не скинете.',
     no_plugs: 'Розеток ще немає. Натисніть «Додати розетку», потім утримуйте кнопку розетки, доки не заблимає індикатор.',
     settings: 'Налаштування', settings_sum: 'пороги, бажані температури, час', save_settings: 'Зберегти налаштування', saved: 'Збережено.', fill_all: 'Заповніть усі поля',
-    g_stove: 'Котел і основний насос', g_floor: 'Тепла підлога', g_house: 'Будинок', g_sensors: 'Датчики',
+    g_stove: 'Котел і основний насос', g_floor: 'Тепла підлога', g_house: 'Будинок', g_sensors: 'Датчики', g_order: 'Порядок опалення',
     main_on: 'Основний насос вмикається з (°C)', main_off: 'Основний насос вимикається нижче (°C)', overheat: 'Перегрів: основний насос примусово вмикається з (°C)',
     min_run_sec: 'Мінімальна робота, обидва насоси (хв)', floor_target_l: 'Бажана зворотна лінія підлоги (°C)', floor_band: 'Знову вмикається на стільки нижче (°C)',
     stable_window_min: 'Вікно стабільного горіння (хв)', stable_fraction: 'Стабільне горіння: частка гарячого часу (%)', min_rest_sec: 'Мінімальна пауза насоса підлоги (хв)',
     room_target: 'Бажана температура в будинку (°C)', room_band: 'Опалення відновлюється на стільки нижче (°C)',
     read_interval_sec: 'Вимірювати кожні (с)', sensor_timeout_sec: 'Датчик вважається несправним через (с)',
+    prio_label: 'Спочатку опалювати', prio_house: 'Будинок', prio_floor: 'Підлогу', prio_both: 'Обидва',
+    prio_house_txt: 'Тепла підлога вмикається, коли зворотна лінія будинку досягне {0} °C.', prio_floor_txt: 'Опалення будинку вмикається, коли зворотна лінія підлоги досягне {0} °C.',
+    prio_both_txt: 'Обидва вмикаються разом, коли котел досягне {0} °C.', house_return: 'Зворотна лінія будинку', ready_at: 'готово з {0} °C',
+    house_return_ready: 'Спочатку будинок: підлога чекає на зворотну лінію будинку (°C)', floor_return_ready: 'Спочатку підлога: будинок чекає на зворотну лінію підлоги (°C)',
+    st_house_first: 'Спочатку опалюється будинок', st_floor_first: 'Спочатку опалюється підлога', st_floor: 'Опалюється підлога',
     events: 'Події', minute_history: 'Похвилинна історія:', metrics: 'метрики',
   },
 };
@@ -424,6 +452,7 @@ const GROUPS = [ // [legend key, [setting key, label key, factor from stored val
   ['g_floor', [['floor_target', 'floor_target_l', 1], ['floor_band', 'floor_band', 1], ['stable_window_min', 'stable_window_min', 1],
     ['stable_fraction', 'stable_fraction', 100], ['min_rest_sec', 'min_rest_sec', 1 / 60]]],
   ['g_house', [['room_target', 'room_target', 1], ['room_band', 'room_band', 1]]],
+  ['g_order', [['house_return_ready', 'house_return_ready', 1], ['floor_return_ready', 'floor_return_ready', 1]]],
   ['g_sensors', [['read_interval_sec', 'read_interval_sec', 1], ['sensor_timeout_sec', 'sensor_timeout_sec', 1]]],
 ];
 const FIELDS = GROUPS.flatMap(g => g[1]);
@@ -473,7 +502,8 @@ function renderHome() {
   if (s.room == null) key = 'st_no_room';
   else if (main.forced) key = 'st_safety';
   else if (main.on && floor.on) key = 'st_both';
-  else if (main.on) key = 'st_heating';
+  else if (main.on) key = s.settings.priority === 'house' ? 'st_house_first' : 'st_heating';
+  else if (floor.on) key = s.settings.priority === 'floor' ? 'st_floor_first' : 'st_floor';
   else if (s.room >= rt) key = 'st_warm';
   else if (s.stove != null && s.stove < s.settings.main_on) key = 'st_waiting';
   $('#homeState').textContent = t(key);
@@ -487,6 +517,11 @@ function renderOverview() {
   $('#stabBar').style.width = Math.round(st.fraction * 100) + '%';
   $('#stabMark').style.left = need + '%';
   $('#stab').textContent = st.covered ? t('steady', Math.round(st.fraction * 100), need) : t('watching');
+  const prio = setting('priority');
+  document.querySelectorAll('#prio button').forEach(b => b.classList.toggle('sel', b.dataset.prio === prio));
+  $('#prioTxt').textContent = t('prio_' + prio + '_txt', fmt(prio === 'house' ? set.house_return_ready : prio === 'floor' ? set.floor_return_ready : set.main_on));
+  $('#houseRet').innerHTML = temp(s.house_return);
+  $('#houseSub').textContent = s.house_return == null ? t('no_sensor') : prio === 'house' ? t('ready_at', fmt(set.house_return_ready)) : '';
   $('#floorRet').innerHTML = temp(s.floor_return);
   $('#floorSub').textContent = s.floor_return == null ? t('no_sensor') : s.floor_return > ft ? t('above_target') : t('target_val', fmt(ft));
   $('#floorTarget').textContent = fmt(ft) + ' °C';
@@ -727,6 +762,12 @@ document.addEventListener('click', async e => {
       return;
     } else if (b.dataset.step) {
       return stepTarget(b.dataset.step, +b.dataset.by);
+    } else if (b.dataset.prio) {
+      pending.priority = b.dataset.prio;
+      renderOverview();
+      await post('/api/settings', {...state.settings, priority: b.dataset.prio});
+      state.settings.priority = b.dataset.prio;
+      delete pending.priority;
     } else if (b.dataset.mode) {
       await post('/api/mode', {pump: b.dataset.pump, mode: b.dataset.mode});
     } else if (b.dataset.speed) {

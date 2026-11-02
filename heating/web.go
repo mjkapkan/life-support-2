@@ -117,6 +117,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		Stove     *float64     `json:"stove"`
 		Room      *float64     `json:"room"`
 		FloorRet  *float64     `json:"floor_return"`
+		HouseRet  *float64     `json:"house_return"`
 		Stability Stability    `json:"stability"`
 		Pumps     []pumpView   `json:"pumps"`
 		Sensors   []sensorView `json:"sensors"`
@@ -151,7 +152,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	for _, e := range a.events.Recent(40) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
-	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet} {
+	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet, roleHouseReturn: &v.HouseRet} {
 		if t, ok := roleValue(cfg, readings, role); ok {
 			*dst = &t
 		}
@@ -201,7 +202,11 @@ func (a *App) alarms(cfg Config, readings []Reading, decisions map[string]Decisi
 	if !zbReady {
 		out = append(out, M("a.zigbee", zbStatus))
 	}
-	for _, role := range []string{roleStove, roleFloorReturn, roleRoom} {
+	roles := []string{roleStove, roleFloorReturn, roleRoom}
+	if cfg.Control.Priority == prioHouse {
+		roles = append(roles, roleHouseReturn)
+	}
+	for _, role := range roles {
 		if !slices.ContainsFunc(cfg.Sensors, func(s SensorConf) bool { return s.Role == role }) {
 			out = append(out, M("a.no_role."+role))
 		}
@@ -337,10 +342,15 @@ func (a *App) setSettings(s Settings) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
+	before := a.store.Get().Control.Priority
 	if err := a.store.Update(func(c *Config) error { c.Control = s; return nil }); err != nil {
 		return err
 	}
-	a.events.Add(M("ev.settings"))
+	if s.Priority != before {
+		a.events.Add(M("ev.priority", M("prio."+s.Priority)))
+	} else {
+		a.events.Add(M("ev.settings"))
+	}
 	a.kickControl()
 	return nil
 }

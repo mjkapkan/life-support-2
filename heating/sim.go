@@ -29,14 +29,14 @@ type Sim struct {
 	faults    map[string]bool // "sensor:<role>", "plug:<pump>"
 	fire      float64         // kW, for the page
 
-	stove, stoveRet, floorSup, floorRet, slab, room, out float64
+	stove, rad, houseRet, floorSup, floorRet, slab, room, out float64
 }
 
 var simSensors = []struct {
 	role   string
 	serial uint64
 }{
-	{roleStove, 1}, {roleStoveReturn, 2}, {roleFloorSupply, 3},
+	{roleStove, 1}, {roleHouseReturn, 2}, {roleFloorSupply, 3},
 	{roleFloorReturn, 4}, {roleRoom, 5}, {roleOutdoor, 6},
 }
 
@@ -54,8 +54,8 @@ func newSim(store *Store, speed float64) *Sim {
 	t := time.Now()
 	s := &Sim{store: store, bus: onewire.NewSimPort(), stick: znp.NewFake(), roms: map[string]onewire.ROM{},
 		baseReal: t, baseSim: t, speed: speed, fireStart: t, faults: map[string]bool{},
-		stove: 30, stoveRet: 28, floorSup: 23, floorRet: 23, slab: 23, room: 21, out: -2}
-	start := map[string]float64{roleStove: s.stove, roleStoveReturn: s.stoveRet, roleFloorSupply: s.floorSup,
+		stove: 30, rad: 24, houseRet: 22, floorSup: 23, floorRet: 23, slab: 23, room: 21, out: -2}
+	start := map[string]float64{roleStove: s.stove, roleHouseReturn: s.houseRet, roleFloorSupply: s.floorSup,
 		roleFloorReturn: s.floorRet, roleRoom: s.room, roleOutdoor: s.out}
 	for _, d := range simSensors {
 		r := onewire.SimROM(d.serial)
@@ -131,33 +131,41 @@ func firePower(d time.Duration) float64 {
 	case m < 0:
 		return 0
 	case m < 30:
-		return 14 * m / 30
+		return 16 * m / 30
 	case m < 180:
-		return 14
+		return 16
 	}
-	return 14 * math.Exp(-(m-180)/30)
+	return 16 * math.Exp(-(m-180)/30)
 }
 
 // step advances the house by dt simulated seconds. Heat flows are in kW and
-// heat capacities in kJ/K, so dT = power*dt/capacity.
+// heat capacities in kJ/K, so dT = power*dt/capacity. The main pump feeds the
+// radiators, which warm the house; the floor pump feeds the floor screed.
 func (s *Sim) step(t time.Time, dt float64) {
 	mainOn, floorOn := s.relayOn(pumpMain), s.relayOn(pumpFloor)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fire = firePower(t.Sub(s.fireStart))
 	s.out = -2 + 3*math.Sin(2*math.Pi*(float64(t.Hour())+float64(t.Minute())/60-9)/24)
-	gravity := 0.04 * (s.stove - s.room) // moves without a pump, but slowly
-	var rad, floor float64
+	gravity := 0.05 * (s.stove - s.rad) // circulates without a pump, but slowly
+	var toRad, toFloor float64
 	if mainOn {
-		rad = 0.2 * (s.stove - s.room)
+		toRad = 0.5 * (s.stove - s.rad)
 	}
 	if floorOn {
-		floor = 0.03 * (s.stove - s.slab)
+		toFloor = 0.06 * (s.stove - s.slab)
 	}
-	s.stove += (s.fire - gravity - rad - floor) * dt / 420                           // ~100 l of water
-	s.slab += (floor - 0.5*(s.slab-s.room)) * dt / 9000                              // floor screed
-	s.room += (gravity + rad + 0.5*(s.slab-s.room) - 0.3*(s.room-s.out)) * dt / 8000 // the house
+	radiate := 0.3 * (s.rad - s.room)
+	s.stove += (s.fire - gravity - toRad - toFloor) * dt / 420                  // ~100 l of water
+	s.rad += (gravity + toRad - radiate) * dt / 1000                            // radiators and their water
+	s.slab += (toFloor - 0.5*(s.slab-s.room)) * dt / 9000                       // floor screed
+	s.room += (radiate + 0.5*(s.slab-s.room) - 0.35*(s.room-s.out)) * dt / 8000 // the house
 	relax := func(v *float64, target, tau float64) { *v += (target - *v) * math.Min(1, dt/tau) }
+	if mainOn {
+		relax(&s.houseRet, s.rad-3, 60)
+	} else {
+		relax(&s.houseRet, s.rad-6, 300)
+	}
 	if floorOn {
 		relax(&s.floorSup, s.stove-1, 60)
 		relax(&s.floorRet, s.slab+0.25*(s.stove-s.slab), 240)
@@ -165,12 +173,7 @@ func (s *Sim) step(t time.Time, dt float64) {
 		relax(&s.floorSup, s.slab+2, 600)
 		relax(&s.floorRet, s.slab+1, 600)
 	}
-	drop := 18.0
-	if mainOn {
-		drop = 9
-	}
-	relax(&s.stoveRet, math.Max(s.room+2, s.stove-drop), 120)
-	for role, v := range map[string]float64{roleStove: s.stove, roleStoveReturn: s.stoveRet, roleFloorSupply: s.floorSup,
+	for role, v := range map[string]float64{roleStove: s.stove, roleHouseReturn: s.houseRet, roleFloorSupply: s.floorSup,
 		roleFloorReturn: s.floorRet, roleRoom: s.room, roleOutdoor: s.out} {
 		s.bus.SetTemp(s.roms[role], v+(rand.Float64()-0.5)*0.1)
 	}
