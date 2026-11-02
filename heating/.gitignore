@@ -6,3 +6,6 @@
 /heating
 /heating-mips
 *.tmp
+/heating-laptop
+/laptop.json
+/laptop-data/

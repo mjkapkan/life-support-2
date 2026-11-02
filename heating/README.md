@@ -120,6 +120,40 @@ A second sensor on the stove flow pipe is the best use of a spare sensor.
 With two stove sensors, one can fail without the main pump going to its
 fail-safe.
 
+## Test on a PC first
+
+Wire the hub, the 1-Wire adapter with its sensors and the Zigbee stick
+exactly as they will go on the router, plug the hub into a Linux PC (your user
+must be in the `dialout` group), and run:
+
+```sh
+SENSORS=6 ./laptop-test.sh
+```
+
+It does these steps in order:
+
+1. **Lists the USB serial ports** it can see.
+2. **Reads every sensor for 30 rounds.** It reports good readings, CRC errors
+   and missing sensors per sensor, and checks that the bus search still finds
+   all of them every 10 rounds.
+3. **Checks the Zigbee stick read-only.** It reports the firmware and whether
+   a network is already stored.
+4. **Asks before starting the controller,** with its page on
+   http://localhost:8080. You can then pair the plugs and assign the sensors.
+
+If other USB serial devices are plugged in (an ESP32 board, a modem), the
+controller will not guess which port is which. Name the ports, for example
+`ONEWIRE_PORT=/dev/serial/by-id/usb-...`; `-list-ports` shows the names.
+
+When it all works, copy `laptop.json` to the router as `heating.json`, with
+the ports set back to `auto`. It carries the Zigbee network key, the paired
+plugs and the sensor names, so nothing has to be paired again. The stick
+keeps the network itself.
+
+The checks can also be run one at a time: `heating -list-ports`,
+`heating -check-bus [-port …] [-expect 6] [-rounds 30]`,
+`heating -check-stick [-port …]`.
+
 ## Install on the router
 
 ```sh

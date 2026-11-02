@@ -191,11 +191,7 @@ func (z *Coordinator) Start(nw Network) error {
 		return err
 	}
 	if v, err := z.c.Request(subSYS, sysVersion, nil); err == nil && len(v) >= 5 {
-		// TransportRev Product Major Minor Maint [Revision(4)]
-		z.Version = fmt.Sprintf("Z-Stack product %d, %d.%d.%d", v[1], v[2], v[3], v[4])
-		if len(v) >= 9 {
-			z.Version += fmt.Sprintf(" build %d", binary.LittleEndian.Uint32(v[5:]))
-		}
+		z.Version = versionString(v)
 		if v[1] != 1 {
 			z.Logf("znp: product id %d; this code is written for Z-Stack 3.x.0 (1)", v[1])
 		}
@@ -232,6 +228,55 @@ func (z *Coordinator) Start(nw Network) error {
 		z.IEEE = le64(d[1:])
 	}
 	return nil
+}
+
+// versionString describes a SYS_VERSION reply: TransportRev Product Major Minor Maint [Revision(4)].
+func versionString(v []byte) string {
+	s := fmt.Sprintf("Z-Stack product %d, %d.%d.%d", v[1], v[2], v[3], v[4])
+	if len(v) >= 9 {
+		s += fmt.Sprintf(" build %d", binary.LittleEndian.Uint32(v[5:]))
+	}
+	return s
+}
+
+// ProbeInfo is what Probe found on the stick.
+type ProbeInfo struct {
+	Version    string
+	Product    byte   // 1 = Z-Stack 3.x.0, what this package is written for
+	IEEE       uint64 // the stick's own address
+	State      byte   // ZDO device state; 9 = running as coordinator
+	Configured bool   // a network formed by this program, zigbee2mqtt or ZHA is stored
+	PanID      uint16
+	Channels   uint32 // channel mask
+}
+
+// Probe checks that the stick answers and reports its firmware and stored
+// network, without writing anything to it.
+func (z *Coordinator) Probe() (ProbeInfo, error) {
+	var p ProbeInfo
+	if err := z.wake(); err != nil {
+		return p, err
+	}
+	v, err := z.c.Request(subSYS, sysVersion, nil)
+	if err != nil {
+		return p, err
+	}
+	if len(v) >= 5 {
+		p.Product, p.Version = v[1], versionString(v)
+	}
+	if d, err := z.c.Request(subUTIL, utilGetDeviceInfo, nil); err == nil && len(d) >= 13 {
+		p.IEEE, p.State = le64(d[1:]), d[12]
+	}
+	if v, err := z.nvRead(nvHasConfigured); err == nil {
+		p.Configured = bytes.Equal(v, []byte{0x55})
+	}
+	if v, _ := z.nvRead(nvPanID); len(v) == 2 {
+		p.PanID = le16(v)
+	}
+	if v, _ := z.nvRead(nvChanList); len(v) == 4 {
+		p.Channels = binary.LittleEndian.Uint32(v)
+	}
+	return p, nil
 }
 
 // wake gets the attention of the application firmware. 0xEF tells the CC2652

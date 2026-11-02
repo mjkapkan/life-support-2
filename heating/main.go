@@ -17,7 +17,22 @@ func main() {
 	dataDir := flag.String("data", "data", "directory for history and the event log")
 	simMode := flag.Bool("sim", false, "run against a simulated stove, sensors and plugs")
 	simSpeed := flag.Float64("sim-speed", 30, "with -sim: how many times faster than real time")
+	listen := flag.String("listen", "", "address for the web page, overriding the configuration (e.g. 127.0.0.1:8080)")
+	doList := flag.Bool("list-ports", false, "list USB serial ports and exit")
+	doBus := flag.Bool("check-bus", false, "read the 1-Wire sensors for -rounds rounds, report errors, and exit")
+	doStick := flag.Bool("check-stick", false, "check the Zigbee stick answers, without changing it, and exit")
+	port := flag.String("port", "auto", "with -check-bus or -check-stick: the port (/dev/... or usb:VID:PID)")
+	rounds := flag.Int("rounds", 30, "with -check-bus: how many rounds to read")
+	expect := flag.Int("expect", 0, "with -check-bus: how many sensors are connected (0: do not check)")
 	flag.Parse()
+	switch {
+	case *doList:
+		os.Exit(listPorts())
+	case *doBus:
+		os.Exit(checkBus(*port, *rounds, *expect))
+	case *doStick:
+		os.Exit(checkStick(*port))
+	}
 	if *simMode { // keep simulated state away from the real files
 		set := map[string]bool{}
 		flag.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -33,15 +48,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	listen := a.store.Get().Listen
-	srv := &http.Server{Addr: listen, Handler: a.handler, ReadHeaderTimeout: 10 * time.Second,
+	if *listen == "" {
+		*listen = a.store.Get().Listen
+	}
+	srv := &http.Server{Addr: *listen, Handler: a.handler, ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}
 	}()
-	log.Printf("web page on %s", listen)
+	log.Printf("web page on %s", *listen)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)

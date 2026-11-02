@@ -49,7 +49,9 @@ func (t usbTTY) isZigbeeStick() bool {
 
 // findPort resolves a port setting: an explicit /dev path, "auto", or
 // "usb:VID:PID[:SERIAL]". With "auto" the Zigbee side takes the SONOFF stick
-// and the 1-Wire side takes the first other USB serial port.
+// and the 1-Wire side the one other USB serial port. If there is more than
+// one candidate it refuses to guess: opening the wrong port can reset
+// whatever is on it.
 func findPort(spec string, zigbee bool) (string, error) {
 	if strings.HasPrefix(spec, "/") {
 		return spec, nil
@@ -67,13 +69,47 @@ func findPort(spec string, zigbee bool) (string, error) {
 	if spec != "auto" {
 		return "", fmt.Errorf("bad port setting %q", spec)
 	}
+	var found []usbTTY
 	for _, t := range ttys {
 		if t.isZigbeeStick() == zigbee {
-			return t.dev, nil
+			found = append(found, t)
 		}
 	}
+	what := "1-Wire adapter"
 	if zigbee {
-		return "", fmt.Errorf("no SONOFF Zigbee stick among %d USB serial ports", len(ttys))
+		what = "SONOFF Zigbee stick"
 	}
-	return "", fmt.Errorf("no USB serial port for the 1-Wire adapter (found %d)", len(ttys))
+	switch len(found) {
+	case 0:
+		return "", fmt.Errorf("no USB serial port for the %s (found %d ports)", what, len(ttys))
+	case 1:
+		return found[0].dev, nil
+	}
+	names := make([]string, len(found))
+	for i, t := range found {
+		names[i] = t.String()
+	}
+	return "", fmt.Errorf("several USB serial ports could be the %s (%s); set the port in the configuration", what, strings.Join(names, "; "))
+}
+
+func (t usbTTY) String() string {
+	s := fmt.Sprintf("%s %s:%s", t.dev, t.vid, t.pid)
+	if t.manufacturer != "" || t.product != "" {
+		s += fmt.Sprintf(" %q", strings.TrimSpace(t.manufacturer+" "+t.product))
+	}
+	if t.serial != "" {
+		s += " serial " + t.serial
+	}
+	return s
+}
+
+// byID returns the stable /dev/serial/by-id name of a port, if udev made one.
+func byID(dev string) string {
+	links, _ := filepath.Glob("/dev/serial/by-id/*")
+	for _, l := range links {
+		if target, err := filepath.EvalSymlinks(l); err == nil && target == dev {
+			return l
+		}
+	}
+	return ""
 }

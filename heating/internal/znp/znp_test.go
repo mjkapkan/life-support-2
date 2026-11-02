@@ -133,3 +133,22 @@ func TestParseAttributesReport(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestProbeChangesNothing(t *testing.T) {
+	f := NewFake()
+	rw := f.Connect()
+	defer rw.Close()
+	p, err := New(rw, t.Logf).Probe()
+	if err != nil || p.Product != 1 || p.Configured || p.IEEE != fakeIEEE {
+		t.Fatalf("fresh stick: %+v, %v", p, err)
+	}
+	if f.Formations != 0 || len(f.nv) != 0 {
+		t.Fatalf("probe wrote to the stick: %d formations, NV %v", f.Formations, f.nv)
+	}
+	startFake(t, f)
+	rw2 := f.Connect()
+	defer rw2.Close()
+	if p, err = New(rw2, t.Logf).Probe(); err != nil || !p.Configured || p.PanID != testNet.PanID || p.Channels != 1<<testNet.Channel {
+		t.Fatalf("after forming: %+v, %v", p, err)
+	}
+}
