@@ -53,6 +53,7 @@ type App struct {
 	kick    chan struct{}
 	handler http.Handler
 	dataDir string
+	listen  string // the web page's address, set by main
 
 	mu          sync.Mutex
 	main, floor Decision

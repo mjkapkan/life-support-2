@@ -57,6 +57,7 @@ func main() {
 	if *listen == "" {
 		*listen = a.store.Get().Listen
 	}
+	a.listen = *listen
 	srv := &http.Server{Addr: *listen, Handler: a.handler, ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
 	go func() {

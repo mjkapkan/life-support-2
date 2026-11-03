@@ -119,6 +119,8 @@ func asMsg(err error) Msg {
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"cloud.no_certs":         "the router has no root certificates for secure connections: install the ca-bundle package",
+		"cloud.history_err":      "history upload failing: {0}",
 		"v.location":             "the location must be a latitude of -90 to 90 and a longitude of -180 to 180",
 		"v.cloud_joined":         "this controller is already connected; disconnect it first",
 		"v.owners_none":          "add at least one e-mail address",
@@ -279,6 +281,8 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"cloud.no_certs":         "maršrutizatoriuje nėra šakninių sertifikatų saugiems ryšiams: įdiekite paketą ca-bundle",
+		"cloud.history_err":      "nepavyksta įkelti istorijos: {0}",
 		"v.location":             "vietos platuma turi būti nuo -90 iki 90, o ilguma nuo -180 iki 180",
 		"v.cloud_joined":         "šis valdiklis jau prijungtas; pirmiausia jį atjunkite",
 		"v.owners_none":          "pridėkite bent vieną el. pašto adresą",
@@ -434,6 +438,8 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"cloud.no_certs":         "на маршрутизаторі немає кореневих сертифікатів для захищених з'єднань: встановіть пакет ca-bundle",
+		"cloud.history_err":      "не вдається завантажити історію: {0}",
 		"v.location":             "широта місця має бути від -90 до 90, а довгота від -180 до 180",
 		"v.cloud_joined":         "цей контролер уже під'єднано; спершу від'єднайте його",
 		"v.owners_none":          "додайте хоча б одну адресу електронної пошти",

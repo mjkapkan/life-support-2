@@ -16,6 +16,7 @@
   const ALLOWED = ['/api/mode', '/api/settings', '/api/sensor', '/api/plug', '/api/schedule', '/api/hold', '/api/rescan', '/api/location', '/api/sim'];
 
   document.body.classList.add('remote', 'signed-out');
+  window.busyKey = 'rm_sending'; // the page's waiting note: changes go through the house's controller
   const style = document.createElement('style');
   style.textContent = `body.signed-out main > :not(#remoteCard), body.signed-out #more, #remoteCard [hidden] { display: none !important; }
     body.signed-out #status { visibility: hidden; }
@@ -30,7 +31,7 @@
       <div class="row" style="margin-top:10px"><input id="rmEmail" type="email" autocomplete="email" placeholder="name@example.com"><button id="rmLink" data-i18n="rm_link"></button></div>
       <p class="small" id="rmMsg"></p>
     </div>
-    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><select id="rmHouse" hidden style="width:auto"></select><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-i18n="rm_out"></button></div>`;
+    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><select id="rmHouse" hidden style="width:auto"></select><span id="rmLocal" class="muted"></span><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-i18n="rm_out"></button></div>`;
   document.querySelector('main').prepend(card);
   const tr = (k, ...a) => (typeof t === 'function' ? t(k, ...a) : k);
 
@@ -40,6 +41,16 @@
   const waiters = new Map(); // command id -> resolve(result)
 
   function showMsg(text) { $('rmMsg').textContent = text; }
+  // A link to the page at home, at the controller's address there.
+  function renderLocal() {
+    let urls = [];
+    try { urls = JSON.parse(snap.live).local || []; } catch (err) { /* not uploaded yet */ }
+    const el = $('rmLocal'), esc = u => u.replace(/[&<>"']/g, '');
+    if (!urls.length) { el.textContent = ''; return; }
+    el.innerHTML = tr('rm_home') + ' ' + (urls.every(u => u.includes('//127.'))
+      ? esc(urls[0]) + ' (' + tr('rm_home_pc') + ')'
+      : urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('http://', ''))}</a>`).join(', '));
+  }
   function renderAge() {
     if (!snap || !snap.live_at) return;
     const age = Date.now() / 1000 - snap.live_at.toMillis() / 1000;
@@ -125,6 +136,7 @@
       for (const [id, resolve] of waiters) if (results[id]) resolve(results[id]);
       markReady();
       renderAge();
+      renderLocal();
     }, err => showMsg(err.message));
   });
 

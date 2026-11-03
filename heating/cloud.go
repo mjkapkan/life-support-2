@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -39,7 +41,9 @@ import (
 //	houses/{house}/logs/{YYYY-MM-DD}   events: {"t","en","lt","uk"} as JSON text
 const (
 	cloudPoll    = 5 * time.Second
-	liveIdle     = 5 * time.Minute // how often the state goes up while no remote page is open
+	watchedPoll  = 2 * time.Second // while a remote page is open: its changes land sooner
+	liveWatched  = 5 * time.Second // how often the state goes up while a remote page is open
+	liveIdle     = 5 * time.Minute // ... and while none is
 	historyEvery = 5 * time.Minute
 	historyBatch = 500 // lines per upload; catching up after an outage takes several
 	resultKeep   = 10 * time.Minute
@@ -76,12 +80,15 @@ type Cloud struct {
 	cursorPath string
 	stop       chan struct{}
 	stopOnce   sync.Once
-	syncing    sync.Mutex // held for a round, so forget waits for it
+	firstOK    chan struct{} // closed after the first good round: the house exists
+	firstOnce  sync.Once
+	histMu     sync.Mutex // held while history goes up, so forget waits for it
 
 	mu       sync.Mutex
 	status   Msg
 	ok       bool
 	lastSync time.Time
+	histErr  string
 
 	// The rest belongs to the sync goroutine.
 	reported   int                       // 0 nothing yet, 1 connected, 2 failing: log changes, not retries
@@ -92,8 +99,7 @@ type Cloud struct {
 	lang       string
 	liveAt     time.Time
 	liveLang   string
-	nextHist   time.Time
-	cursor     struct {
+	cursor     struct { // the history goroutine's
 		Metrics    int64 `json:"metrics"`     // the last minute row uploaded (unix seconds)
 		Events     int64 `json:"events"`      // the time of the last event uploaded
 		EventsSame int   `json:"events_same"` // how many events at that second went up
@@ -102,7 +108,7 @@ type Cloud struct {
 
 func newCloud(a *App, conf CloudConf, dataDir string) *Cloud {
 	c := &Cloud{a: a, fs: newFirestore(conf.Project, conf.APIKey, conf.Email, conf.Password),
-		house: "houses/" + conf.House, status: M("cloud.connecting"), lang: "en", stop: make(chan struct{}),
+		house: "houses/" + conf.House, status: M("cloud.connecting"), lang: "en", stop: make(chan struct{}), firstOK: make(chan struct{}),
 		done: map[string]bool{}, results: map[string]time.Time{}, unsent: map[string]map[string]any{}}
 	c.cursor.Metrics = now().AddDate(0, 0, -a.store.Get().HistoryDays).Unix() // first time: all history kept
 	if dataDir != "" {
@@ -115,11 +121,13 @@ func newCloud(a *App, conf CloudConf, dataDir string) *Cloud {
 }
 
 func (c *Cloud) run() {
+	go c.historyLoop()
 	backoff := cloudPoll
 	for {
-		c.syncing.Lock()
 		err := c.cycle()
-		c.syncing.Unlock()
+		if err == nil {
+			c.firstOnce.Do(func() { close(c.firstOK) })
+		}
 		c.mu.Lock()
 		c.ok = err == nil
 		if err == nil {
@@ -128,6 +136,11 @@ func (c *Cloud) run() {
 			c.status = asMsg(err)
 			if c.status.Key == "error" {
 				c.status = M("cloud.error", err.Error())
+			}
+			var unknownCA x509.UnknownAuthorityError
+			var noRoots x509.SystemRootsError
+			if errors.As(err, &unknownCA) || errors.As(err, &noRoots) {
+				c.status = M("cloud.no_certs") // OpenWrt without the ca-bundle package
 			}
 		}
 		st := c.status
@@ -141,6 +154,9 @@ func (c *Cloud) run() {
 			c.a.events.Add(M("ev.cloud_lost", st))
 		}
 		wait := cloudPoll
+		if c.watched() {
+			wait = watchedPoll
+		}
 		if err != nil {
 			wait, backoff = backoff, min(backoff*2, 5*time.Minute)
 		} else {
@@ -148,6 +164,43 @@ func (c *Cloud) run() {
 		}
 		select {
 		case <-time.After(wait): // real time, also in a simulation
+		case <-c.stop:
+			return
+		}
+	}
+}
+
+func (c *Cloud) watched() bool { return time.Now().Before(c.watchUntil) }
+
+// historyLoop uploads minute rows and events on its own, so that catching
+// up after an outage never holds up a change from the remote page.
+func (c *Cloud) historyLoop() {
+	select {
+	case <-c.firstOK:
+	case <-c.stop:
+		return
+	}
+	for {
+		c.histMu.Lock()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		more, err := c.uploadHistory(ctx)
+		cancel()
+		c.histMu.Unlock()
+		c.mu.Lock()
+		c.histErr = ""
+		if err != nil {
+			c.histErr = err.Error()
+		}
+		c.mu.Unlock()
+		wait := historyEvery
+		switch {
+		case err != nil:
+			wait = time.Minute
+		case more:
+			wait = time.Second
+		}
+		select {
+		case <-time.After(wait):
 		case <-c.stop:
 			return
 		}
@@ -188,32 +241,19 @@ func (c *Cloud) cycle() error {
 		c.lang = pickLang(l)
 	}
 	cmds, _ := doc["commands"].(map[string]any)
-	ran, err := c.runCommands(ctx, cmds)
-	if err != nil {
+	if err := c.runCommands(ctx, cmds); err != nil { // sends the state along with any results
 		return err
 	}
-	watched := time.Now().Before(c.watchUntil)
-	if ran || c.lang != c.liveLang || watched && time.Since(c.liveAt) >= cloudPoll-time.Second || time.Since(c.liveAt) >= liveIdle {
-		if err := c.uploadLive(ctx); err != nil {
-			return err
-		}
-	}
-	if !time.Now().Before(c.nextHist) {
-		more, err := c.uploadHistory(ctx)
-		if err != nil {
-			return err
-		}
-		c.nextHist = time.Now().Add(historyEvery)
-		if more {
-			c.nextHist = time.Now() // catching up: the next batch on the next round
-		}
+	if c.lang != c.liveLang || c.watched() && time.Since(c.liveAt) >= liveWatched || time.Since(c.liveAt) >= liveIdle {
+		return c.uploadLive(ctx)
 	}
 	return nil
 }
 
 // runCommands runs the commands not run yet, oldest first, and replaces them
-// in the document with their results.
-func (c *Cloud) runCommands(ctx context.Context, cmds map[string]any) (bool, error) {
+// in the document with their results. The state goes up in the same write,
+// so a page that sees a result also sees what it changed.
+func (c *Cloud) runCommands(ctx context.Context, cmds map[string]any) error {
 	for id := range c.done {
 		if _, ok := cmds[id]; !ok {
 			delete(c.done, id)
@@ -256,14 +296,23 @@ func (c *Cloud) runCommands(ctx context.Context, cmds map[string]any) (bool, err
 		}
 	}
 	if len(mask) == 0 {
-		return false, nil
+		return nil
 	}
 	results := map[string]any{}
 	for id, r := range c.unsent {
 		results[id] = r
 	}
-	if err := c.fs.Patch(ctx, c.house, map[string]any{"results": results}, mask, nil); err != nil {
-		return len(todo) > 0, err
+	fields := map[string]any{"results": results}
+	if len(todo) > 0 {
+		time.Sleep(300 * time.Millisecond) // the control loop decides again after a change: let it
+		fields["live"], fields["live_lang"], fields["live_at"] = c.state(), c.lang, time.Now()
+		mask = append(mask, "live", "live_lang", "live_at")
+	}
+	if err := c.fs.Patch(ctx, c.house, fields, mask, nil); err != nil {
+		return err
+	}
+	if len(todo) > 0 {
+		c.liveAt, c.liveLang = time.Now(), c.lang
 	}
 	for id := range c.unsent {
 		c.results[id] = time.Now()
@@ -274,7 +323,7 @@ func (c *Cloud) runCommands(ctx context.Context, cmds map[string]any) (bool, err
 		}
 	}
 	clear(c.unsent)
-	return len(todo) > 0, nil
+	return nil
 }
 
 // execute runs one command through the web handlers and returns its error
@@ -300,11 +349,16 @@ func (c *Cloud) execute(path, body, by string) string {
 	return ""
 }
 
-func (c *Cloud) uploadLive(ctx context.Context) error {
+// state is what /api/state answers, in the remote page's language.
+func (c *Cloud) state() string {
 	req, _ := http.NewRequest("GET", "/api/state?lang="+c.lang, nil)
 	w := newMemResponse()
 	c.a.handler.ServeHTTP(w, req)
-	err := c.fs.Patch(ctx, c.house, map[string]any{"live": w.body.String(), "live_lang": c.lang, "live_at": time.Now()},
+	return w.body.String()
+}
+
+func (c *Cloud) uploadLive(ctx context.Context) error {
+	err := c.fs.Patch(ctx, c.house, map[string]any{"live": c.state(), "live_lang": c.lang, "live_at": time.Now()},
 		[]string{"live", "live_lang", "live_at"}, nil)
 	if err == nil {
 		c.liveAt, c.liveLang = time.Now(), c.lang
@@ -368,8 +422,8 @@ func (c *Cloud) forget() {
 	if c.cursorPath == "" {
 		return
 	}
-	c.syncing.Lock()
-	defer c.syncing.Unlock()
+	c.histMu.Lock()
+	defer c.histMu.Unlock()
 	os.Remove(c.cursorPath)
 }
 
@@ -402,6 +456,9 @@ func (c *Cloud) view(lang string, conf CloudConf) *cloudView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v := &cloudView{Project: conf.Project, OK: c.ok, Status: c.status.In(lang), Owners: conf.Owners}
+	if c.histErr != "" {
+		v.Status += " · " + M("cloud.history_err", c.histErr).In(lang)
+	}
 	if !c.lastSync.IsZero() {
 		v.LastSync = c.lastSync.Unix()
 	}

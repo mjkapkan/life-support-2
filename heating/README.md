@@ -212,10 +212,14 @@ drops out.
 
 ```sh
 # on your PC
-./build.sh                      # → heating-mips (about 6 MB)
+./build.sh                      # → heating-mips (about 7.6 MB)
 
 # on the router (OpenWrt)
-opkg update && opkg install kmod-usb-serial-cp210x   # driver for the ZBDongle-P
+opkg update
+opkg install kmod-usb-serial-cp210x kmod-usb-serial-pl2303 ca-bundle
+#   cp210x: the ZBDongle-P; pl2303: a Prolific 1-Wire adapter (install the
+#   driver for yours: ftdi, ch341, cp210x); ca-bundle: root certificates,
+#   for remote access and the outside temperature (about 250 KB)
 mkdir -p /mnt/usb/heating
 # copy heating-mips there as /mnt/usb/heating/heating, and openwrt/heating.init
 # to /etc/init.d/heating; set DIR in it if the stick is mounted elsewhere
@@ -259,12 +263,16 @@ An optional page on Firebase (`cloud/`) shows the same page from anywhere,
 after signing in with Google or an e-mail link. The router only ever calls
 out, so nothing needs opening on the home network.
 
-- **Every 5 s the router reads one Firestore document.** It holds the
-  changes made on the remote page, which the router runs through its own
-  checks, exactly as if they came from the local page.
+- **Every 5 s the router reads one Firestore document** (every 2 s while a
+  remote page is open). It holds the changes made on the remote page, which
+  the router runs through its own checks, exactly as if they came from the
+  local page. The result goes back together with the new state.
 - **It uploads its state** every 5 s while a remote page is open, and every
-  5 minutes otherwise. Minute history and events go up every 5 minutes and
-  are kept in Firestore with no expiry.
+  5 minutes otherwise. Minute history and events go up every 5 minutes, on
+  their own so a catch-up never delays a change, and are kept in Firestore
+  with no expiry.
+- **The remote page links to the page at home,** at the router's address on
+  the home network, which the router reports with its state.
 - **What stays local:** pairing plugs, removing them, finding a sensor by
   touch, and deciding who may use the remote page. These need someone at
   home.
@@ -274,9 +282,13 @@ out, so nothing needs opening on the home network.
   router retries with a growing pause, up to 5 minutes, and catches up on
   the history it could not send. That works for up to 14 days, as long as
   the history files on the USB stick last.
-- **Cost:** about 18,000 reads and 900 writes a day, plus 720 writes an hour
-  while a remote page is open. Firebase's free Spark plan allows 50,000 reads
-  and 20,000 writes a day. No Cloud Functions, and no billing needed.
+- **Cost:** about 18,000 reads and 900 writes a day, plus about 2,400 reads
+  and 720 writes an hour while a remote page is open. Firebase's free Spark
+  plan allows 50,000 reads and 20,000 writes a day. No Cloud Functions, and
+  no billing needed.
+- **Needs root certificates** on the router: the `ca-bundle` package (see
+  [Install on the router](#install-on-the-router)). Without it, the page's
+  Remote access section says so.
 
 **Setting up** (once, already done for project `your-project-id`):
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -197,6 +198,9 @@ func TestCloudSync(t *testing.T) {
 	if err := c.cycle(); err != nil {
 		t.Fatalf("first round: %v", err)
 	}
+	if _, err := c.uploadHistory(context.Background()); err != nil { // historyLoop's work
+		t.Fatalf("history: %v", err)
+	}
 	if dev := fake.field("houses/h1", "device"); dev["stringValue"] != "uid-dev@x.y" {
 		t.Fatalf("the house document was not created for this controller: %v", dev)
 	}
@@ -229,6 +233,9 @@ func TestCloudSync(t *testing.T) {
 	}
 	if got := a.store.Get().Control.RoomTarget; got != 19.5 {
 		t.Fatalf("remote settings change not applied: room target %v", got)
+	}
+	if live := fake.field("houses/h1", "live"); !strings.Contains(live["stringValue"].(string), `"room_target":19.5`) {
+		t.Fatal("the state should go up with the results, showing the change")
 	}
 	if ok, msg, found := fake.result("c1"); !found || !ok {
 		t.Fatalf("c1: ok=%v %q found=%v", ok, msg, found)

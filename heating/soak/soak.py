@@ -86,11 +86,11 @@ for _ in range(180):  # building and starting the emulated build takes a while
     except Exception:
         time.sleep(1)
 
-fields = ["time", "elapsed_min", "heap_kb", "sys_kb", "gc", "goroutines", "files", "host_rss_kb",
+fields = ["time", "elapsed_min", "heap_kb", "inuse_kb", "sys_kb", "gc", "goroutines", "files", "host_rss_kb",
           "data_bytes", "sensors_ok", "sensor_errors", "zigbee_ready", "plugs_online", "alarms",
           "api_failures", "api_slowest_ms"]
 rows = []
-w = csv.DictWriter(open(csv_path, "w", newline=""), fieldnames=fields)
+w = csv.DictWriter(open(csv_path, "w", newline="", buffering=1), fieldnames=fields)  # a line at a time: readable mid-run
 w.writeheader()
 start = time.time()
 api_failures, slowest = 0, 0.0
@@ -124,7 +124,8 @@ while not stop:
         sensors = s.get("sensors") or []
         row = {
             "time": time.strftime("%H:%M:%S"), "elapsed_min": round((now - start) / 60, 1),
-            "heap_kb": s["mem"]["heap"] // 1024, "sys_kb": s["mem"]["sys"] // 1024, "gc": s["mem"]["gc"],
+            "heap_kb": s["mem"]["heap"] // 1024, "inuse_kb": s["mem"].get("inuse", 0) // 1024,
+            "sys_kb": s["mem"]["sys"] // 1024, "gc": s["mem"]["gc"],
             "goroutines": s["mem"]["goroutines"], "files": s["mem"]["files"], "host_rss_kb": rss_kb(child.pid),
             "data_bytes": du(args.data), "sensors_ok": sum(1 for x in sensors if x["ok"]),
             "sensor_errors": sum(x["errors"] for x in sensors), "zigbee_ready": s["zigbee"]["ready"],
@@ -135,7 +136,7 @@ while not stop:
         w.writerow(row)
         next_sample = now + 30
         if now >= next_print:
-            print("  %(time)s  %(elapsed_min)6.1f min  heap %(heap_kb)5d KB  sys %(sys_kb)5d KB  goroutines %(goroutines)3d"
+            print("  %(time)s  %(elapsed_min)6.1f min  heap %(heap_kb)5d KB  in use %(inuse_kb)5d KB  goroutines %(goroutines)3d"
                   "  files %(files)3d  data %(data_bytes)8d B  sensors ok %(sensors_ok)d  zigbee %(zigbee_ready)s"
                   "  API failures %(api_failures)d" % row, flush=True)
             next_print = now + 600
@@ -162,18 +163,20 @@ def slope_per_hour(key, rs):
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den if den else 0.0
 
 
-warm = [r for r in rows if r["elapsed_min"] >= 15] or rows  # skip start-up and the first history fill
+warm = [r for r in rows if r["elapsed_min"] >= 15]  # skip start-up and the first history fill
 lines = []
 hours = (rows[-1]["elapsed_min"] / 60) if rows else 0
 lines.append("Soak test report, %s, %.1f hours, %d samples" % (stamp, hours, len(rows)))
 lines.append("Command: %s" % " ".join(cmd))
 if not rows:
     lines.append("No samples: the controller never answered. See %s" % log_path)
+elif len(warm) < 3:
+    lines.append("Too short to judge: the first 15 minutes are start-up. Crashed: %s" % ("yes" if crashed else "no"))
 else:
     first, last = warm[0], rows[-1]
     lines.append("")
     lines.append("%-12s %10s %10s %10s %12s" % ("", "after 15m", "end", "max", "trend/hour"))
-    for key, unit in [("sys_kb", "KB"), ("heap_kb", "KB"), ("goroutines", ""), ("files", ""),
+    for key, unit in [("inuse_kb", "KB"), ("sys_kb", "KB"), ("heap_kb", "KB"), ("goroutines", ""), ("files", ""),
                       ("host_rss_kb", "KB"), ("data_bytes", "B")]:
         lines.append("%-12s %10s %10s %10s %+12.1f" % (key, first[key], last[key], max(r[key] for r in warm),
                                                        slope_per_hour(key, warm)))
@@ -185,10 +188,10 @@ else:
         problems.append("goroutines keep growing: something is started and never ends")
     if max(r["files"] for r in warm) - first["files"] > 3:
         problems.append("open files keep growing: a file or port is opened and not closed")
-    if hours >= 1 and slope_per_hour("sys_kb", warm) > 256 and last["sys_kb"] > first["sys_kb"] + 2048:
-        problems.append("memory taken from the system keeps growing")
-    if last["sys_kb"] > 16 * 1024:
-        problems.append("memory went over the router's 16 MB limit")
+    if hours >= 1 and slope_per_hour("inuse_kb", warm) > 256 and last["inuse_kb"] > first["inuse_kb"] + 2048:
+        problems.append("memory in use keeps growing")
+    if max(r["inuse_kb"] for r in warm) > 16 * 1024:
+        problems.append("memory in use went over the router's 16 MB limit")
     if api_failures:
         problems.append("%d web requests failed (slowest %d ms)" % (api_failures, slowest * 1000))
     if not all(r["zigbee_ready"] for r in warm):
@@ -197,7 +200,8 @@ else:
         problems.append("a sensor dropped out at times")
     errs = last["sensor_errors"] - first["sensor_errors"]
     lines.append("Sensor read errors during the run: %d; slowest web request: %d ms" % (errs, slowest * 1000))
-    lines.append("Host RSS includes QEMU itself; judge memory by sys_kb, which is the Go runtime's own view.")
+    lines.append("Judge memory by inuse_kb: what the Go runtime holds from the system (sys_kb also counts memory it")
+    lines.append("handed back). Host RSS includes QEMU itself.")
     lines.append("")
     if problems:
         lines.append("PROBLEMS:")

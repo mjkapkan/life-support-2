@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"os"
 	"runtime"
@@ -131,6 +132,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			At   int64   `json:"at"`
 		} `json:"weather"` // the outside temperature for the location, if fetched lately
 		Location  *Location    `json:"location"`
+		Local     []string     `json:"local"` // where this page opens on the home network
 		FloorRet  *float64     `json:"floor_return"`
 		HouseRet  *float64     `json:"house_return"`
 		Stability Stability    `json:"stability"`
@@ -161,6 +163,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		Mem         struct {    // what a leak would show up in
 			Heap       uint64 `json:"heap"`
 			Sys        uint64 `json:"sys"`
+			InUse      uint64 `json:"inuse"` // sys less what was handed back: what the router holds
 			GC         uint32 `json:"gc"`
 			Goroutines int    `json:"goroutines"`
 			Files      int    `json:"files"` // open file descriptors
@@ -186,7 +189,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	for _, e := range a.events.Recent(40) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
-	v.Location = cfg.Location
+	v.Location, v.Local = cfg.Location, localURLs(a.listen)
 	if temp, at, ok := a.weather.Now(); ok {
 		v.Weather = &struct {
 			Temp float64 `json:"temp"`
@@ -231,7 +234,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	v.Mem.Heap, v.Mem.Sys, v.Mem.GC = ms.HeapAlloc, ms.Sys, ms.NumGC
+	v.Mem.Heap, v.Mem.Sys, v.Mem.InUse, v.Mem.GC = ms.HeapAlloc, ms.Sys, ms.Sys-ms.HeapReleased, ms.NumGC
 	v.Mem.Goroutines = runtime.NumGoroutine()
 	if fds, err := os.ReadDir("/proc/self/fd"); err == nil {
 		v.Mem.Files = len(fds)
@@ -630,4 +633,34 @@ func (a *App) disconnectCloud(struct{}) error {
 	}
 	a.events.Add(M("ev.cloud_left"))
 	return nil
+}
+
+// localURLs lists the addresses the page can be opened at on the home
+// network, for the remote page to link to.
+func localURLs(listen string) []string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return []string{}
+	}
+	if host != "" && host != "0.0.0.0" && host != "::" {
+		return []string{"http://" + net.JoinHostPort(host, port)}
+	}
+	var ips []net.IP
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+				ips = append(ips, n.IP)
+			}
+		}
+	} else if c, err := net.Dial("udp", "192.0.2.1:9"); err == nil {
+		// No interface list (QEMU's user mode garbles netlink): ask which
+		// address the way out would use. A UDP "connection" sends nothing.
+		ips = append(ips, c.LocalAddr().(*net.UDPAddr).IP)
+		c.Close()
+	}
+	out := []string{}
+	for _, ip := range ips {
+		out = append(out, "http://"+net.JoinHostPort(ip.String(), port))
+	}
+	return out
 }
