@@ -29,6 +29,9 @@ func main() {
 	apiKey := flag.String("api-key", cloudAPIKey, "with -cloud-join: the project's web API key")
 	owners := flag.String("owners", "", "with -cloud-join: e-mail addresses allowed to use the remote page, comma separated")
 	flag.Parse()
+	if d := os.Getenv("HEATING_LEDS_DIR"); d != "" { // a stand-in for /sys/class/leds, for tests on a PC
+		ledsDir = d
+	}
 	switch {
 	case *doJoin:
 		os.Exit(cloudJoin(*configPath, *project, *apiKey, *owners))
@@ -71,5 +74,6 @@ func main() {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
 	a.events.Add(M("ev.stopping"))
+	a.leds.Restore()
 	srv.Close()
 }

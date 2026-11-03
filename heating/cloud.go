@@ -53,7 +53,7 @@ const (
 // remotePaths are what the remote page may change. Pairing, forgetting a
 // plug and finding a sensor by touch need someone at the hardware, and who
 // may use the remote page is decided at home, so those stay local.
-var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location"}
+var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location", "/api/leds"}
 
 // The Firebase project the remote page runs in, from cloud/project.json,
 // which the page's build uses too: to run your own, change that file (see
@@ -209,6 +209,13 @@ func (c *Cloud) historyLoop() {
 			return
 		}
 	}
+}
+
+// Connected reports whether the last round with Firebase went well.
+func (c *Cloud) Connected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ok
 }
 
 // Stop ends the sync after the round in progress.

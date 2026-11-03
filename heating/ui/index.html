@@ -196,6 +196,7 @@ textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; paddin
 [data-icon=mail] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 7l9 6 9-6'/%3E%3C/svg%3E"); }
 [data-icon=clock] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E"); }
 [data-icon=flame] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z'/%3E%3C/svg%3E"); }
+.ledrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px); gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .tr { font-weight: 700; margin-left: .15em; }
 .tr.up, #sys .up { color: var(--c-stove); fill: var(--c-stove); }
 .tr.down, #sys .down { color: var(--c-outdoor); fill: var(--c-outdoor); }
@@ -235,7 +236,7 @@ button.wait::after { content: ""; display: inline-block; width: .75em; height: .
 @media (prefers-reduced-motion: reduce) { body.busy header::after, button.wait::after { animation-duration: 3s; } }
 /* The remote page (see cloud/) hides what needs someone at home. */
 body.remote .local-only { display: none !important; }
-body.demo #cloudFold { display: none !important; } /* the test version (demo/shim.js) does not connect */
+body.demo #cloudFold, body.demo #ledFold { display: none !important; } /* the test version (demo/shim.js) does not connect */
 @media (max-width: 420px) { #clock { display: none; } }
 @media (min-width: 760px) {
   main { padding: 16px; gap: 16px; }
@@ -435,6 +436,14 @@ body.demo #cloudFold { display: none !important; } /* the test version (demo/shi
       <div class="row" style="margin-top:14px"><button data-icon="check" id="saveSettings" class="primary" data-i18n="save_settings">Save settings</button><span id="settingsMsg" class="small muted"></span></div>
     </details>
 
+    <details class="card fold" id="ledFold">
+      <summary><h2 data-i18n="leds_h">Router lights</h2><span class="sum" id="ledSum"></span></summary>
+      <p class="small muted" data-i18n="leds_help"></p>
+      <div id="ledRows"></div>
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><span id="ledMsg" class="small muted"></span>
+        <button id="saveLeds" class="primary" data-icon="check" data-i18n="save">Save</button></div>
+    </details>
+
     <details class="card fold">
       <summary><h2 data-i18n="events">Events</h2><span class="sum" id="eventsSum"></span></summary>
       <ul class="events" id="events"></ul>
@@ -459,6 +468,14 @@ body.demo #cloudFold { display: none !important; } /* the test version (demo/shi
 'use strict';
 const L = {
   en: {
+    leds_h: 'Router lights', led_unused: 'not used', leds_none: 'This device has no lights the controller can use.',
+    leds_help: "Which of the router's lights shows what. Steady: OK or running. Slow blinking: needs attention. Fast blinking: a fail-safe or an alarm. The WLAN light keeps showing the Wi-Fi link to the main router.",
+    led_sensors: 'All sensors', led_sensors_l: 'on: all read · slow: one is missing · fast: no adapter, or none read',
+    led_main: 'House pump', led_floor: 'Floor pump', led_pump_l: 'on: running · slow: its plug does not answer or obey · fast: fail-safe',
+    led_stove: 'Stove hot', led_stove_l: 'on: {0} °C or more · fast: {1} °C or more, overheating',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'on: stick and plugs answer · slow: a plug is silent · fast: stick not ready',
+    led_remote: 'Remote page', led_remote_l: 'on: connected · slow: cannot reach it · off: not set up',
+    led_state_off: 'off', led_state_on: 'on', led_state_slow: 'blinking', led_state_fast: 'blinking fast',
     trend_min: 'Warming/cooling arrows look back (min)',
     system: 'Heating system', radiators: 'Radiators', floor_heat: 'Floor heating', gravity: 'by gravity',
     saving: 'Saving…', rm_sending: 'Sending to the home controller…', loc_cur: 'Current location: {0}', rm_home: 'At home:', rm_home_pc: 'only on the controller itself',
@@ -529,6 +546,14 @@ const L = {
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
+    leds_h: 'Maršrutizatoriaus lemputės', led_unused: 'nenaudojama', leds_none: 'Šiame įrenginyje nėra lempučių, kurias valdiklis galėtų naudoti.',
+    leds_help: 'Kuri maršrutizatoriaus lemputė ką rodo. Šviečia: viskas gerai arba veikia. Lėtai mirksi: reikia dėmesio. Greitai mirksi: apsauginis režimas arba pavojus. WLAN lemputė ir toliau rodo „Wi-Fi“ ryšį su pagrindiniu maršrutizatoriumi.',
+    led_sensors: 'Visi jutikliai', led_sensors_l: 'šviečia: visi matuoja · lėtai: vieno trūksta · greitai: nėra adapterio arba nė vienas nematuoja',
+    led_main: 'Namų siurblys', led_floor: 'Grindų siurblys', led_pump_l: 'šviečia: veikia · lėtai: kištukas neatsako arba nevykdo · greitai: apsauginis režimas',
+    led_stove: 'Katilas įkaitęs', led_stove_l: 'šviečia: {0} °C ar daugiau · greitai: {1} °C ar daugiau, perkaista',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'šviečia: adapteris ir kištukai atsako · lėtai: kištukas tyli · greitai: adapteris neparuoštas',
+    led_remote: 'Nuotolinis puslapis', led_remote_l: 'šviečia: prisijungta · lėtai: nepasiekiamas · nešviečia: nenustatyta',
+    led_state_off: 'nešviečia', led_state_on: 'šviečia', led_state_slow: 'mirksi', led_state_fast: 'greitai mirksi',
     trend_min: 'Šilimo / vėsimo rodyklės žiūri atgal (min.)',
     system: 'Šildymo sistema', radiators: 'Radiatoriai', floor_heat: 'Grindų šildymas', gravity: 'savitaka',
     saving: 'Išsaugoma…', rm_sending: 'Siunčiama namų valdikliui…', loc_cur: 'Dabartinė vieta: {0}', rm_home: 'Namuose:', rm_home_pc: 'tik pačiame valdiklyje',
@@ -599,6 +624,14 @@ const L = {
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
+    leds_h: 'Індикатори маршрутизатора', led_unused: 'не використовується', leds_none: 'На цьому пристрої немає індикаторів, якими може керувати контролер.',
+    leds_help: "Який індикатор маршрутизатора що показує. Світиться: усе гаразд або працює. Повільно блимає: потрібна увага. Швидко блимає: аварійний режим або тривога. Індикатор WLAN і далі показує зв'язок Wi-Fi з основним маршрутизатором.",
+    led_sensors: 'Усі датчики', led_sensors_l: 'світиться: усі вимірюють · повільно: одного бракує · швидко: немає адаптера або жоден не вимірює',
+    led_main: 'Насос будинку', led_floor: 'Насос підлоги', led_pump_l: 'світиться: працює · повільно: розетка не відповідає або не виконує · швидко: аварійний режим',
+    led_stove: 'Котел нагрітий', led_stove_l: 'світиться: {0} °C і більше · швидко: {1} °C і більше, перегрів',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'світиться: адаптер і розетки відповідають · повільно: розетка мовчить · швидко: адаптер не готовий',
+    led_remote: 'Віддалена сторінка', led_remote_l: "світиться: з'єднано · повільно: недоступна · не світиться: не налаштовано",
+    led_state_off: 'не світиться', led_state_on: 'світиться', led_state_slow: 'блимає', led_state_fast: 'швидко блимає',
     trend_min: 'Стрілки нагрівання / охолодження: період (хв)',
     system: 'Система опалення', radiators: 'Радіатори', floor_heat: 'Тепла підлога', gravity: 'самопливом',
     saving: 'Збереження…', rm_sending: 'Надсилання контролеру вдома…', loc_cur: 'Поточне місце: {0}', rm_home: 'Удома:', rm_home_pc: 'лише на самому контролері',
@@ -985,6 +1018,28 @@ function renderDiagram() {
   $('#sys').setAttribute('aria-label', t('system'));
 }
 
+// Which router light shows what (leds.go), with what each shows now.
+const LED_FNS = ['sensors', 'main', 'floor', 'stove', 'zigbee', 'remote'];
+let ledSel = {}, ledDirty = false;
+function renderLEDs(l) {
+  const avail = l.available || [], shown = l.shown || {};
+  $('#saveLeds').hidden = !avail.length;
+  if (!avail.length) { $('#ledRows').innerHTML = `<p class="small muted">${esc(t('leds_none'))}</p>`; $('#ledSum').textContent = ''; return; }
+  if (!ledDirty) ledSel = {...(l.map || {})};
+  $('#ledSum').textContent = LED_FNS.filter(f => (l.map || {})[f]).length + ' / ' + LED_FNS.length;
+  if (ledDirty) return; // keep the choices being made
+  const legend = f => f === 'main' || f === 'floor' ? t('led_pump_l')
+    : f === 'stove' ? t('led_stove_l', fmt(state.settings.main_off), fmt(state.settings.overheat)) : t('led_' + f + '_l');
+  const html = LED_FNS.map(f => {
+    const st = (l.map || {})[f] ? shown[f] || 'off' : 'off';
+    return `<div class="ledrow" data-f="${f}"><div><b>${esc(t('led_' + f))}</b>
+      <span class="small"><span class="dot ${st === 'on' ? 'ok' : st === 'off' ? '' : 'bad'}"></span>${esc(t('led_state_' + st))}</span>
+      <div class="small muted">${esc(legend(f))}</div></div>
+      <select>${['', ...avail].map(n => `<option value="${esc(n)}"${(ledSel[f] || '') === n ? ' selected' : ''}>${esc(n || t('led_unused'))}</option>`).join('')}</select></div>`;
+  }).join('');
+  if ($('#ledRows').dataset.html !== html) $('#ledRows').innerHTML = $('#ledRows').dataset.html = html;
+}
+
 let sched = null, schedDirty = false, ownersDirty = false, pendingMode = {};
 function renderSchedule() {
   const s = state.schedule || {on: false, periods: []};
@@ -1113,6 +1168,7 @@ function render() {
   renderSchedule();
   renderLocation();
   renderCloud(s.cloud);
+  renderLEDs(s.leds || {});
   const day = ts => new Date(ts * 1000).toLocaleString(LOCALE[lang], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
   $('#events').innerHTML = (s.events || []).map(e => `<li><time>${day(e.t)}</time><span>${esc(e.msg)}</span></li>`).join('');
   $('#eventsSum').textContent = s.events && s.events.length ? s.events[0].msg : '';
@@ -1281,6 +1337,11 @@ document.addEventListener('click', async e => {
     } else if (b.id === 'disconnect') {
       if (!confirm(t('cl_disconnect_q'))) return;
       await post('/api/cloud/disconnect');
+    } else if (b.id === 'saveLeds') {
+      await post('/api/leds', {map: ledSel});
+      ledDirty = false;
+      $('#ledMsg').textContent = t('saved');
+      setTimeout(() => { $('#ledMsg').textContent = ''; }, 3000);
     } else if (b.id === 'resume') {
       await post('/api/hold', {target: 0});
     } else if (b.id === 'saveOwners') {
@@ -1368,6 +1429,8 @@ $('#periods').addEventListener('input', e => {
 });
 $('#schedOn').addEventListener('change', e => { sched.on = e.target.checked; schedDirty = true; });
 $('#owners').addEventListener('input', () => { ownersDirty = true; });
+$('#ledRows').addEventListener('focusin', () => { ledDirty = true; }); // a refresh must not close an open list
+$('#ledRows').addEventListener('change', e => { ledSel[e.target.closest('.ledrow').dataset.f] = e.target.value; ledDirty = true; });
 if (location.hash === '#details' || location.hash === '#all') $('#details').hidden = false;
 if (location.hash === '#all') document.querySelectorAll('details.fold').forEach(d => { d.open = true; });
 let resizeTimer;

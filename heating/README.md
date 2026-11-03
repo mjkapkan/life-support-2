@@ -141,6 +141,29 @@ router ── powered USB hub ─┬─ SONOFF ZBDongle-P (CC2652P, Z-Stack 3.x.
 - **Plugs.** Any Zigbee 3.0 on/off plug works, for example an IKEA TRETAKT
   or a SONOFF BASICZBR3. Check the relay rating against the pump.
 
+### Router lights
+
+The router works as a Wi-Fi client with no cables plugged in, so its port
+lights are free. The controller uses them as below and leaves the WLAN light
+showing the Wi-Fi link to the main router. *Details → Router lights* shows
+which light does what, what each shows right now, and lets you choose other
+lights: OpenWrt's light names differ between versions, so check them there
+the first time.
+
+| Light | Shows | Steady | Slow blink | Fast blink |
+|---|---|---|---|---|
+| LAN1 | all sensors | every assigned sensor reads | one is missing | no adapter, or none read |
+| LAN2 | house pump | running | its plug does not answer or obey | fail-safe or overheat forcing it on |
+| LAN3 | floor pump | running | its plug does not answer or obey | fail-safe |
+| LAN4 | stove hot | at or above the main pump's stop temperature (70 °C) | | at or above overheat (90 °C) |
+| USB | Zigbee | stick and plugs answer | a plug is silent | stick not ready |
+| WAN | remote page | connected | cannot reach it | (off: not set up) |
+
+Blinking is the kernel's timer trigger, so it costs the controller nothing.
+Lights it stops using get their old trigger back. OpenWrt's `led` service
+may set the port lights back when it restarts; the controller sets them
+again within a minute.
+
 ### Suggested sensor placement (6 sensors)
 
 | Role | Where | Used for |

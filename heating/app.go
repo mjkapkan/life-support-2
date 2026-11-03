@@ -49,6 +49,7 @@ type App struct {
 	sim     *Sim
 	cloud   atomic.Pointer[Cloud] // nil without remote access
 	weather *Weather
+	leds    *LEDs
 	started time.Time
 	kick    chan struct{}
 	handler http.Handler
@@ -96,6 +97,7 @@ func newApp(configPath, dataDir string, sim bool, simSpeed float64) (*App, error
 	}
 	a.zb = newZigbee(store, a.events, openStick(store))
 	a.weather = newWeather(store)
+	a.leds = newLEDs()
 	go a.weather.run()
 	if a.sim != nil {
 		a.sensors.open = func() (onewire.Port, string, error) { return a.sim.bus, "simulated bus", nil }
@@ -164,6 +166,7 @@ func (a *App) controlLoop() {
 		if t := now(); t.Sub(recorded) >= time.Minute {
 			recorded = t.Truncate(time.Minute)
 			a.record(t)
+			a.leds.Reassert() // in case OpenWrt's led service set a light back
 		}
 		select {
 		case <-time.After(scaled(time.Duration(a.store.Get().Control.ReadIntervalSec) * time.Second)):
@@ -208,6 +211,7 @@ func (a *App) step() {
 	if !f.Hold {
 		a.zb.SetWant(pumpFloor, f.On)
 	}
+	a.leds.Apply(ledMap(cfg, availableLEDs()), a.ledStates(cfg, rs, m, f))
 }
 
 // roleValue combines the valid readings of the sensors with a role. For the

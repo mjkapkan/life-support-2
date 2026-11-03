@@ -143,6 +143,7 @@ type Config struct {
 	Schedule        Schedule          `json:"schedule"`
 	Hold            *Hold             `json:"hold,omitempty"`
 	Location        *Location         `json:"location,omitempty"`
+	LEDs            map[string]string `json:"leds,omitempty"` // function -> router light; unset: picked by name
 	Cloud           CloudConf         `json:"cloud"`
 }
 
@@ -269,6 +270,7 @@ func (c Config) clone() Config {
 	c.Sensors = slices.Clone(c.Sensors)
 	c.Plugs = slices.Clone(c.Plugs)
 	c.Modes = maps.Clone(c.Modes)
+	c.LEDs = maps.Clone(c.LEDs)
 	c.Schedule.Periods = slices.Clone(c.Schedule.Periods)
 	c.Cloud.Owners = slices.Clone(c.Cloud.Owners)
 	if c.Hold != nil {

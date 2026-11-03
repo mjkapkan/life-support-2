@@ -13,7 +13,7 @@
   const auth = firebase.auth(), db = firebase.firestore();
   const $ = id => document.getElementById(id);
   // What the router accepts from here (remotePaths in cloud.go, and the simulator's controls).
-  const ALLOWED = ['/api/mode', '/api/settings', '/api/sensor', '/api/plug', '/api/schedule', '/api/hold', '/api/rescan', '/api/location', '/api/sim'];
+  const ALLOWED = ['/api/mode', '/api/settings', '/api/sensor', '/api/plug', '/api/schedule', '/api/hold', '/api/rescan', '/api/location', '/api/leds', '/api/sim'];
 
   document.body.classList.add('remote', 'signed-out');
   window.busyKey = 'rm_sending'; // the page's waiting note: changes go through the house's controller

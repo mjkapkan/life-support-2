@@ -42,6 +42,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/cloud/connect", handle(a, a.connectCloud))
 	mux.HandleFunc("POST /api/cloud/disconnect", handle(a, a.disconnectCloud))
 	mux.HandleFunc("POST /api/location", handle(a, a.setLocation))
+	mux.HandleFunc("POST /api/leds", handle(a, a.setLEDs))
 	if a.sim != nil {
 		mux.HandleFunc("POST /api/sim", handle(a, a.sim.control))
 	}
@@ -131,16 +132,21 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Temp float64 `json:"temp"`
 			At   int64   `json:"at"`
 		} `json:"weather"` // the outside temperature for the location, if fetched lately
-		Location  *Location          `json:"location"`
-		Local     []string           `json:"local"`  // where this page opens on the home network
-		Trends    map[string]float64 `json:"trends"` // °C change over the last trend_min minutes, by role
-		FloorRet  *float64           `json:"floor_return"`
-		HouseRet  *float64           `json:"house_return"`
-		Stability Stability          `json:"stability"`
-		Pumps     []pumpView         `json:"pumps"`
-		Sensors   []sensorView       `json:"sensors"`
-		Roles     []string           `json:"roles"`
-		Identify  int                `json:"identify"` // seconds of fast reading left
+		Location *Location          `json:"location"`
+		Local    []string           `json:"local"`  // where this page opens on the home network
+		Trends   map[string]float64 `json:"trends"` // °C change over the last trend_min minutes, by role
+		LEDs     struct {
+			Available []string          `json:"available"` // the router's lights
+			Map       map[string]string `json:"map"`       // function -> light
+			Shown     map[string]string `json:"shown"`     // function -> off, on, slow, fast
+		} `json:"leds"`
+		FloorRet  *float64     `json:"floor_return"`
+		HouseRet  *float64     `json:"house_return"`
+		Stability Stability    `json:"stability"`
+		Pumps     []pumpView   `json:"pumps"`
+		Sensors   []sensorView `json:"sensors"`
+		Roles     []string     `json:"roles"`
+		Identify  int          `json:"identify"` // seconds of fast reading left
 		Bus       struct {
 			Port      string `json:"port"`
 			Error     string `json:"error"`
@@ -191,6 +197,8 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
 	v.Location, v.Local = cfg.Location, localURLs(a.listen)
+	v.LEDs.Available = availableLEDs()
+	v.LEDs.Map, v.LEDs.Shown = ledMap(cfg, v.LEDs.Available), a.leds.Shown()
 	v.Trends = map[string]float64{}
 	for _, role := range []string{roleStove, roleRoom, roleHouseReturn, roleFloorReturn} {
 		var ids []string
@@ -679,4 +687,24 @@ func localURLs(listen string) []string {
 		out = append(out, "http://"+net.JoinHostPort(ip.String(), port))
 	}
 	return out
+}
+
+// setLEDs says which router light shows what; "" leaves a function unshown.
+func (a *App) setLEDs(req struct{ Map map[string]string }) error {
+	available := availableLEDs()
+	m := map[string]string{}
+	used := map[string]bool{}
+	for _, f := range ledFunctions {
+		name := req.Map[f]
+		if name != "" && (!slices.Contains(available, name) || used[name]) {
+			return errMsg("v.leds")
+		}
+		m[f], used[name] = name, name != ""
+	}
+	if err := a.store.Update(func(c *Config) error { c.LEDs = m; return nil }); err != nil {
+		return err
+	}
+	a.events.Add(M("ev.leds"))
+	a.kickControl()
+	return nil
 }

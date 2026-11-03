@@ -119,6 +119,8 @@ func asMsg(err error) Msg {
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"v.leds":                 "unknown light, or one light chosen twice",
+		"ev.leds":                "Router lights changed",
 		"v.test_version":         "the test version cannot connect to the remote page",
 		"v.trend":                "the trend arrows must look back 2 to 120 minutes",
 		"cloud.no_certs":         "the router has no root certificates for secure connections: install the ca-bundle package",
@@ -283,6 +285,8 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"v.leds":                 "nežinoma lemputė, arba ta pati lemputė pasirinkta du kartus",
+		"ev.leds":                "Maršrutizatoriaus lemputės pakeistos",
 		"v.test_version":         "bandomoji versija negali prisijungti prie nuotolinio puslapio",
 		"v.trend":                "krypties rodyklės turi žiūrėti atgal nuo 2 iki 120 minučių",
 		"cloud.no_certs":         "maršrutizatoriuje nėra šakninių sertifikatų saugiems ryšiams: įdiekite paketą ca-bundle",
@@ -442,6 +446,8 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"v.leds":                 "невідомий індикатор або один індикатор вибрано двічі",
+		"ev.leds":                "Індикатори маршрутизатора змінено",
 		"v.test_version":         "тестова версія не може під'єднатися до віддаленої сторінки",
 		"v.trend":                "стрілки тенденції мають охоплювати від 2 до 120 хвилин",
 		"cloud.no_certs":         "на маршрутизаторі немає кореневих сертифікатів для захищених з'єднань: встановіть пакет ca-bundle",
