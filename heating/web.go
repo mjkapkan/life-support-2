@@ -618,10 +618,12 @@ func (a *App) connectCloud(req struct{ Owners []string }) error {
 }
 
 // disconnectCloud stops the sync and forgets the house. What was uploaded
-// stays in Firestore; connecting again starts a new house.
+// stays in Firestore; connecting again starts a new house, which gets the
+// whole history kept here, so the upload cursor goes too.
 func (a *App) disconnectCloud(struct{}) error {
 	if c := a.cloud.Swap(nil); c != nil {
 		c.Stop()
+		c.forget()
 	}
 	if err := a.store.Update(func(c *Config) error { c.Cloud = CloudConf{}; return nil }); err != nil {
 		return err

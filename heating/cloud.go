@@ -76,6 +76,7 @@ type Cloud struct {
 	cursorPath string
 	stop       chan struct{}
 	stopOnce   sync.Once
+	syncing    sync.Mutex // held for a round, so forget waits for it
 
 	mu       sync.Mutex
 	status   Msg
@@ -116,7 +117,9 @@ func newCloud(a *App, conf CloudConf, dataDir string) *Cloud {
 func (c *Cloud) run() {
 	backoff := cloudPoll
 	for {
+		c.syncing.Lock()
 		err := c.cycle()
+		c.syncing.Unlock()
 		c.mu.Lock()
 		c.ok = err == nil
 		if err == nil {
@@ -358,6 +361,16 @@ func (c *Cloud) uploadHistory(ctx context.Context) (bool, error) {
 	}
 	c.saveCursor()
 	return len(lines) == historyBatch, nil
+}
+
+// forget removes the upload cursor, after the round in progress has ended.
+func (c *Cloud) forget() {
+	if c.cursorPath == "" {
+		return
+	}
+	c.syncing.Lock()
+	defer c.syncing.Unlock()
+	os.Remove(c.cursorPath)
 }
 
 func (c *Cloud) saveCursor() {
