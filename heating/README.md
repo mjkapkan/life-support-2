@@ -158,6 +158,7 @@ the first time.
 | LAN4 | stove hot | at or above the main pump's stop temperature (70 °C) | | at or above overheat (90 °C) |
 | USB | Zigbee | stick and plugs answer | a plug is silent | stick not ready |
 | WAN | remote page | connected | cannot reach it | (off: not set up) |
+| QSS | attention | (off: all OK) | the page lists a problem | a fail-safe is on |
 
 Blinking is the kernel's timer trigger, so it costs the controller nothing.
 Lights it stops using get their old trigger back. OpenWrt's `led` service

@@ -474,6 +474,7 @@ const L = {
     led_main: 'House pump', led_floor: 'Floor pump', led_pump_l: 'on: running · slow: its plug does not answer or obey · fast: fail-safe',
     led_stove: 'Stove hot', led_stove_l: 'on: {0} °C or more · fast: {1} °C or more, overheating',
     led_zigbee: 'Zigbee', led_zigbee_l: 'on: stick and plugs answer · slow: a plug is silent · fast: stick not ready',
+    led_attention: 'Attention', led_attention_l: 'off: all OK · slow: the page lists a problem · fast: a fail-safe is on',
     led_remote: 'Remote page', led_remote_l: 'on: connected · slow: cannot reach it · off: not set up',
     led_state_off: 'off', led_state_on: 'on', led_state_slow: 'blinking', led_state_fast: 'blinking fast',
     trend_min: 'Warming/cooling arrows look back (min)',
@@ -552,6 +553,7 @@ const L = {
     led_main: 'Namų siurblys', led_floor: 'Grindų siurblys', led_pump_l: 'šviečia: veikia · lėtai: kištukas neatsako arba nevykdo · greitai: apsauginis režimas',
     led_stove: 'Katilas įkaitęs', led_stove_l: 'šviečia: {0} °C ar daugiau · greitai: {1} °C ar daugiau, perkaista',
     led_zigbee: 'Zigbee', led_zigbee_l: 'šviečia: adapteris ir kištukai atsako · lėtai: kištukas tyli · greitai: adapteris neparuoštas',
+    led_attention: 'Dėmesio', led_attention_l: 'nešviečia: viskas gerai · lėtai: puslapyje nurodyta problema · greitai: įjungtas apsauginis režimas',
     led_remote: 'Nuotolinis puslapis', led_remote_l: 'šviečia: prisijungta · lėtai: nepasiekiamas · nešviečia: nenustatyta',
     led_state_off: 'nešviečia', led_state_on: 'šviečia', led_state_slow: 'mirksi', led_state_fast: 'greitai mirksi',
     trend_min: 'Šilimo / vėsimo rodyklės žiūri atgal (min.)',
@@ -630,6 +632,7 @@ const L = {
     led_main: 'Насос будинку', led_floor: 'Насос підлоги', led_pump_l: 'світиться: працює · повільно: розетка не відповідає або не виконує · швидко: аварійний режим',
     led_stove: 'Котел нагрітий', led_stove_l: 'світиться: {0} °C і більше · швидко: {1} °C і більше, перегрів',
     led_zigbee: 'Zigbee', led_zigbee_l: 'світиться: адаптер і розетки відповідають · повільно: розетка мовчить · швидко: адаптер не готовий',
+    led_attention: 'Увага', led_attention_l: 'не світиться: усе гаразд · повільно: на сторінці є проблема · швидко: увімкнено аварійний режим',
     led_remote: 'Віддалена сторінка', led_remote_l: "світиться: з'єднано · повільно: недоступна · не світиться: не налаштовано",
     led_state_off: 'не світиться', led_state_on: 'світиться', led_state_slow: 'блимає', led_state_fast: 'швидко блимає',
     trend_min: 'Стрілки нагрівання / охолодження: період (хв)',
@@ -1019,7 +1022,7 @@ function renderDiagram() {
 }
 
 // Which router light shows what (leds.go), with what each shows now.
-const LED_FNS = ['sensors', 'main', 'floor', 'stove', 'zigbee', 'remote'];
+const LED_FNS = ['sensors', 'main', 'floor', 'stove', 'zigbee', 'remote', 'attention'];
 let ledSel = {}, ledDirty = false;
 function renderLEDs(l) {
   const avail = l.available || [], shown = l.shown || {};

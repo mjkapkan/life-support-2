@@ -30,7 +30,7 @@ func TestLEDs(t *testing.T) {
 	ledsDir = dir
 
 	m := ledMap(Config{}, availableLEDs())
-	want := map[string]string{"sensors": "green:lan1", "main": "green:lan2", "floor": "green:lan3", "stove": "green:lan4", "zigbee": "green:usb", "remote": "green:wan"}
+	want := map[string]string{"sensors": "green:lan1", "main": "green:lan2", "floor": "green:lan3", "stove": "green:lan4", "zigbee": "green:usb", "remote": "green:wan", "attention": "green:qss"}
 	for f, name := range want {
 		if m[f] != name {
 			t.Errorf("default for %s: %q, want %q", f, m[f], name)
@@ -77,7 +77,7 @@ func TestLEDStates(t *testing.T) {
 	rs[1].OK = false
 	rs[0].Temp = 95
 	st = a.ledStates(cfg, rs, Decision{On: true, Forced: true}, Decision{})
-	if st["sensors"] != ledSlow || st["stove"] != ledFast || st["main"] != ledFast {
+	if st["sensors"] != ledSlow || st["stove"] != ledFast || st["main"] != ledFast || st["attention"] != ledFast {
 		t.Errorf("a sensor missing, stove 95 °C, main forced on: %v", st)
 	}
 }

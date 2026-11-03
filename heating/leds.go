@@ -32,12 +32,13 @@ const (
 func (s ledState) String() string { return [...]string{"off", "on", "slow", "fast"}[s] }
 
 // The functions, in the order the page lists them.
-var ledFunctions = []string{"sensors", "main", "floor", "stove", "zigbee", "remote"}
+var ledFunctions = []string{"sensors", "main", "floor", "stove", "zigbee", "remote", "attention"}
 
 // defaultLEDs picks lights by name for each function, as OpenWrt names them
 // on a TL-WR842N v2 ("green:lan1", "tp-link:green:lan1", "green:usb"...).
 var defaultLEDs = map[string][]string{
 	"sensors": {"lan1"}, "main": {"lan2"}, "floor": {"lan3"}, "stove": {"lan4"}, "zigbee": {"usb", "3g"}, "remote": {"wan"},
+	"attention": {"qss", "wps"},
 }
 
 var ledsDir = "/sys/class/leds" // tests point it elsewhere
@@ -229,7 +230,7 @@ func (a *App) ledStates(cfg Config, rs []Reading, main, floor Decision) map[stri
 		st["sensors"] = ledOn
 	}
 
-	ready, _, _, _, _ := a.zb.Info()
+	ready, zbStatus, _, _, _ := a.zb.Info()
 	silent := false
 	for id, d := range map[string]Decision{pumpMain: main, pumpFloor: floor} {
 		p := cfg.plugFor(id)
@@ -265,6 +266,16 @@ func (a *App) ledStates(cfg Config, rs []Reading, main, floor Decision) map[stri
 		st["remote"] = ledOn
 	default:
 		st["remote"] = ledSlow
+	}
+
+	// Attention sums up the page's alarms: a reason to go and look.
+	switch {
+	case main.Forced || floor.Forced:
+		st["attention"] = ledFast
+	case len(a.alarms(cfg, rs, map[string]Decision{pumpMain: main, pumpFloor: floor}, ready, zbStatus, busErr)) > 0:
+		st["attention"] = ledSlow
+	default:
+		st["attention"] = ledOff
 	}
 
 	stove, ok := roleValue(cfg, rs, roleStove)
