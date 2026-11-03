@@ -310,6 +310,48 @@ func (h *History) Export(w io.Writer, from, to int64) error {
 	return bw.Flush()
 }
 
+// Lines returns up to limit stored lines ("unix,id=value,...") newer than
+// after, oldest first, and the time of the last one: what the cloud upload
+// has not sent yet. Days already cleaned up are skipped.
+func (h *History) Lines(after int64, limit int) ([]string, int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	last := after
+	if h.dir == "" {
+		h.each(after+1, func(r row) {
+			if len(out) >= limit {
+				return
+			}
+			b := strconv.AppendInt(nil, r.t, 10)
+			for i, v := range r.v {
+				if !math.IsNaN(float64(v)) {
+					b = fmt.Appendf(b, ",%s=%.2f", h.ids[i], v)
+				}
+			}
+			out, last = append(out, string(b)), r.t
+		})
+		return out, last
+	}
+	from := max(after, now().AddDate(0, 0, -h.days-1).Unix())
+	for d := time.Unix(from, 0).UTC().Truncate(24 * time.Hour); !d.After(now()) && len(out) < limit; d = d.Add(24 * time.Hour) {
+		f, err := os.Open(h.file(d))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		for sc.Scan() && len(out) < limit {
+			ts, _, _ := strings.Cut(sc.Text(), ",")
+			if t, err := strconv.ParseInt(ts, 10, 64); err == nil && t > after {
+				out = append(out, sc.Text())
+				last = max(last, t)
+			}
+		}
+		f.Close()
+	}
+	return out, last
+}
+
 // EventLog keeps recent events in memory and appends them to a small file.
 type EventLog struct {
 	mu   sync.Mutex
@@ -362,6 +404,19 @@ func (l *EventLog) Add(m Msg) {
 		fmt.Fprintf(f, "%s %s\n", time.Unix(e.T, 0).UTC().Format(time.RFC3339), m)
 		f.Close()
 	}
+}
+
+// Since returns the events at or after t (unix seconds), oldest first.
+func (l *EventLog) Since(t int64) []Event {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []Event
+	for _, e := range l.ring {
+		if e.T >= t {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Recent returns up to n events, newest first.

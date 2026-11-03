@@ -34,6 +34,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/pair", handle(a, a.pair))
 	mux.HandleFunc("POST /api/rescan", handle(a, func(struct{}) error { a.sensors.Rescan(); return nil }))
 	mux.HandleFunc("POST /api/identify", handle(a, a.identify))
+	mux.HandleFunc("POST /api/schedule", handle(a, a.setSchedule))
+	mux.HandleFunc("POST /api/hold", handle(a, a.setHold))
+	mux.HandleFunc("POST /api/cloud", handle(a, a.setOwners))
 	if a.sim != nil {
 		mux.HandleFunc("POST /api/sim", handle(a, a.sim.control))
 	}
@@ -108,7 +111,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	readings := a.readings(cfg)
 	a.mu.Lock()
 	decisions := map[string]Decision{pumpMain: a.main, pumpFloor: a.floor}
-	stability := a.stability
+	stability, target := a.stability, a.target
 	a.mu.Unlock()
 
 	var v struct {
@@ -139,9 +142,13 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Permit  int        `json:"permit"`
 			Plugs   []plugView `json:"plugs"`
 		} `json:"zigbee"`
-		Settings Settings    `json:"settings"`
-		Events   []eventView `json:"events"`
-		Mem      struct {    // what a leak would show up in
+		Settings    Settings    `json:"settings"`
+		HouseTarget HouseTarget `json:"house_target"` // in force now: fixed, scheduled or held
+		Schedule    Schedule    `json:"schedule"`
+		ClockOK     bool        `json:"clock_ok"`
+		Cloud       *cloudView  `json:"cloud"` // null without remote access
+		Events      []eventView `json:"events"`
+		Mem         struct {    // what a leak would show up in
 			Heap       uint64 `json:"heap"`
 			Sys        uint64 `json:"sys"`
 			GC         uint32 `json:"gc"`
@@ -155,6 +162,16 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		v.Sim = a.sim.Status()
 	}
 	v.Roles, v.Settings, v.Stability = sensorRoles, cfg.Control, stability
+	v.HouseTarget, v.Schedule, v.ClockOK = target, cfg.Schedule, a.clockOK()
+	if v.Schedule.Periods == nil {
+		v.Schedule.Periods = []Period{}
+	}
+	if v.HouseTarget.Source == "" { // before the first control step
+		v.HouseTarget = cfg.houseTarget(now(), v.ClockOK)
+	}
+	if a.cloud != nil {
+		v.Cloud = a.cloud.view(lang, cfg.Cloud)
+	}
 	v.Identify = int(a.sensors.FastLeft().Seconds())
 	for _, e := range a.events.Recent(40) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
@@ -459,4 +476,76 @@ func (a *App) pair(req struct{ Seconds int }) error {
 		return errMsg("v.pair_time")
 	}
 	return a.zb.PermitJoin(req.Seconds)
+}
+
+func (a *App) setSchedule(s Schedule) error {
+	if err := s.validate(); err != nil {
+		return err
+	}
+	before := a.store.Get().Schedule.On
+	if err := a.store.Update(func(c *Config) error { c.Schedule, c.Hold = s, nil; return nil }); err != nil {
+		return err
+	}
+	switch {
+	case s.On && !before:
+		a.events.Add(M("ev.schedule_on"))
+	case !s.On && before:
+		a.events.Add(M("ev.schedule_off"))
+	default:
+		a.events.Add(M("ev.schedule_set"))
+	}
+	a.kickControl()
+	return nil
+}
+
+// setHold changes the house target until the schedule's next switch, as the
+// −/+ buttons do while the schedule runs; {"target":0} goes back to it.
+func (a *App) setHold(req struct{ Target float64 }) error {
+	if req.Target == 0 {
+		if err := a.store.Update(func(c *Config) error { c.Hold = nil; return nil }); err != nil {
+			return err
+		}
+		a.events.Add(M("ev.hold_end"))
+		a.kickControl()
+		return nil
+	}
+	if math.IsNaN(req.Target) || req.Target < 5 || req.Target > 30 {
+		return errMsg("v.hold")
+	}
+	cfg := a.store.Get()
+	ht := cfg.houseTarget(now(), a.clockOK())
+	if ht.Source != "schedule" && ht.Source != "hold" {
+		return errMsg("v.no_schedule")
+	}
+	h := &Hold{Target: math.Round(req.Target*10) / 10, Until: ht.Until}
+	if err := a.store.Update(func(c *Config) error { c.Hold = h; return nil }); err != nil {
+		return err
+	}
+	until := time.Unix(h.Until, 0)
+	if loc, err := zone(cfg.Schedule.Zone); err == nil {
+		until = until.In(loc)
+	}
+	a.events.Add(M("ev.hold", h.Target, until.Format("15:04")))
+	a.kickControl()
+	return nil
+}
+
+// setOwners decides who may use the remote page. It is not among the remote
+// paths: only the page at home can change it.
+func (a *App) setOwners(req struct{ Owners []string }) error {
+	list, err := parseOwners(req.Owners)
+	if err != nil {
+		return err
+	}
+	if err := a.store.Update(func(c *Config) error {
+		if c.Cloud.House == "" {
+			return errMsg("v.no_cloud")
+		}
+		c.Cloud.Owners = list
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.events.Add(M("ev.owners", strings.Join(list, ", ")))
+	return nil
 }

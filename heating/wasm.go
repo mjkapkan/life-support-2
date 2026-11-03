@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -26,7 +25,7 @@ func main() {
 		return js.Global().Get("Promise").New(js.FuncOf(func(_ js.Value, p []js.Value) any {
 			resolve := p[0]
 			go func() { // a JS callback must not block
-				w := &memResponse{header: http.Header{}, status: http.StatusOK}
+				w := newMemResponse()
 				r, err := http.NewRequest(method, url, strings.NewReader(body))
 				if err != nil {
 					w.status = http.StatusBadRequest
@@ -44,16 +43,6 @@ func main() {
 	}
 	select {}
 }
-
-type memResponse struct {
-	header http.Header
-	status int
-	body   bytes.Buffer
-}
-
-func (m *memResponse) Header() http.Header         { return m.header }
-func (m *memResponse) Write(b []byte) (int, error) { return m.body.Write(b) }
-func (m *memResponse) WriteHeader(code int)        { m.status = code }
 
 var errNoHardware = errors.New("no hardware in the browser")
 

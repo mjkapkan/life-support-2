@@ -136,6 +136,20 @@ type Config struct {
 	Modes           map[string]string `json:"modes"`
 	Sensors         []SensorConf      `json:"sensors"`
 	Plugs           []PlugConf        `json:"plugs"`
+	Schedule        Schedule          `json:"schedule"`
+	Hold            *Hold             `json:"hold,omitempty"`
+	Cloud           CloudConf         `json:"cloud"`
+}
+
+// CloudConf connects the controller to its Firebase project (see cloud.go).
+// It is set with -cloud-join and never from the remote page.
+type CloudConf struct {
+	Project  string   `json:"project,omitempty"` // Firebase project ID; empty: no remote access
+	APIKey   string   `json:"api_key,omitempty"` // the project's web API key, which is public
+	House    string   `json:"house,omitempty"`   // this house's document under houses/
+	Email    string   `json:"email,omitempty"`   // the controller's own sign-in
+	Password string   `json:"password,omitempty"`
+	Owners   []string `json:"owners,omitempty"` // e-mail addresses that may use the remote page
 }
 
 func defaultConfig() Config {
@@ -231,6 +245,9 @@ func loadConfig(path string) (*Store, error) {
 	if err := c.Control.validate(); err != nil {
 		return nil, fmt.Errorf("%s: control: %w", path, err)
 	}
+	if err := c.Schedule.validate(); err != nil {
+		return nil, fmt.Errorf("%s: schedule: %w", path, err)
+	}
 	if _, err := c.network(); err != nil {
 		return nil, err
 	}
@@ -247,6 +264,12 @@ func (c Config) clone() Config {
 	c.Sensors = slices.Clone(c.Sensors)
 	c.Plugs = slices.Clone(c.Plugs)
 	c.Modes = maps.Clone(c.Modes)
+	c.Schedule.Periods = slices.Clone(c.Schedule.Periods)
+	c.Cloud.Owners = slices.Clone(c.Cloud.Owners)
+	if c.Hold != nil {
+		h := *c.Hold
+		c.Hold = &h
+	}
 	return c
 }
 
@@ -265,6 +288,9 @@ func (s *Store) Update(fn func(*Config) error) error {
 		return err
 	}
 	if err := c.Control.validate(); err != nil {
+		return err
+	}
+	if err := c.Schedule.validate(); err != nil {
 		return err
 	}
 	old := s.c

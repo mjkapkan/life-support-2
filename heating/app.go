@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	_ "time/tzdata" // the schedule's time zone; OpenWrt has no zoneinfo files
 
 	"heating/internal/onewire"
 )
@@ -46,6 +47,7 @@ type App struct {
 	hist    *History
 	events  *EventLog
 	sim     *Sim
+	cloud   *Cloud // nil without remote access
 	started time.Time
 	kick    chan struct{}
 	handler http.Handler
@@ -53,6 +55,7 @@ type App struct {
 	mu          sync.Mutex
 	main, floor Decision
 	stability   Stability
+	target      HouseTarget
 }
 
 // newApp wires the program together and starts it. An empty configPath or
@@ -112,7 +115,17 @@ func newApp(configPath, dataDir string, sim bool, simSpeed float64) (*App, error
 	go a.zb.run()
 	go a.controlLoop()
 	a.handler = a.routes()
+	if c := cfg.Cloud; c.Project != "" && c.House != "" && c.Email != "" {
+		a.cloud = newCloud(a, c, dataDir)
+		go a.cloud.run()
+	}
 	return a, nil
+}
+
+// clockOK reports whether the clock can be trusted for the schedule: set by
+// NTP, or agreeing with Google's servers, or simulated.
+func (a *App) clockOK() bool {
+	return a.sim != nil || clockSynced() || a.cloud != nil && a.cloud.TimeOK()
 }
 
 func (a *App) sensorFound(id string) {
@@ -166,11 +179,14 @@ func (a *App) step() {
 	in.FloorReturn, in.FloorRetOK = roleValue(cfg, rs, roleFloorReturn)
 	in.Room, in.RoomOK = roleValue(cfg, rs, roleRoom)
 	in.HouseReturn, in.HouseRetOK = roleValue(cfg, rs, roleHouseReturn)
-	m, f := a.ctl.Step(in, cfg.Control)
+	ht := cfg.houseTarget(in.Now, a.clockOK())
+	set := cfg.Control
+	set.RoomTarget = ht.Target // the schedule's, or the fixed one
+	m, f := a.ctl.Step(in, set)
 
 	a.mu.Lock()
 	pm, pf := a.main, a.floor
-	a.main, a.floor, a.stability = m, f, a.ctl.Stability
+	a.main, a.floor, a.stability, a.target = m, f, a.ctl.Stability, ht
 	a.mu.Unlock()
 	a.logChange(pumpMain, pm, m)
 	a.logChange(pumpFloor, pf, f)
