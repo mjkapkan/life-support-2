@@ -154,6 +154,20 @@ The checks can also be run one at a time: `heating -list-ports`,
 `heating -check-bus [-port …] [-expect 6] [-rounds 30]`,
 `heating -check-stick [-port …]`.
 
+### Long run with the router's own build
+
+`soak/router-emulator.sh` runs the router's actual binary (linux/mips, built
+by `build.sh`) on the PC under QEMU user-mode emulation, against the same
+real USB hardware. It runs on one core, with the router's 16 MB Go memory
+limit. The first time, it fetches `qemu-mips-static` from Ubuntu's
+`qemu-user-static` package; this needs no root.
+
+`soak/soak.py` uses the controller like an open web page while it runs. Every
+30 s it records memory, goroutines, open files and data size to
+`laptop-data/soak/`. Stop it with Ctrl+C, or give it `--hours 12`. The report
+gives the trend per hour and flags anything that keeps growing, crashes, or
+drops out.
+
 ## Install on the router
 
 ```sh

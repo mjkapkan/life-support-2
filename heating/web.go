@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"os"
 	"runtime"
 	"slices"
 	"strconv"
@@ -140,9 +141,12 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		} `json:"zigbee"`
 		Settings Settings    `json:"settings"`
 		Events   []eventView `json:"events"`
-		Mem      struct {
-			Heap uint64 `json:"heap"`
-			Sys  uint64 `json:"sys"`
+		Mem      struct {    // what a leak would show up in
+			Heap       uint64 `json:"heap"`
+			Sys        uint64 `json:"sys"`
+			GC         uint32 `json:"gc"`
+			Goroutines int    `json:"goroutines"`
+			Files      int    `json:"files"` // open file descriptors
 		} `json:"mem"`
 	}
 	v.Now, v.Uptime = now().Unix(), int64(now().Sub(a.started).Seconds())
@@ -193,7 +197,11 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	}
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
-	v.Mem.Heap, v.Mem.Sys = ms.HeapAlloc, ms.Sys
+	v.Mem.Heap, v.Mem.Sys, v.Mem.GC = ms.HeapAlloc, ms.Sys, ms.NumGC
+	v.Mem.Goroutines = runtime.NumGoroutine()
+	if fds, err := os.ReadDir("/proc/self/fd"); err == nil {
+		v.Mem.Files = len(fds)
+	}
 	writeJSON(w, v)
 }
 
