@@ -5,10 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"heating/internal/firestore"
 )
 
 // fakeFirebase answers the few Auth and Firestore REST calls the controller
@@ -182,10 +185,7 @@ func TestCloudSync(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 
-	a, err := newApp("", "", true, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := simApp(t)
 	a.store.Update(func(c *Config) error { c.Cloud.House, c.Cloud.Owners = "h1", []string{"owner@example.com"}; return nil })
 	a.hist.Record(time.Now().Add(-2*time.Minute), map[string]float64{"28AA": 61.5})
 	a.hist.Record(time.Now().Add(-time.Minute), map[string]float64{"28AA": 62})
@@ -251,5 +251,108 @@ func TestCloudSync(t *testing.T) {
 	fake.mu.Unlock()
 	if err := c.cycle(); asMsg(err).Key != "cloud.foreign" {
 		t.Fatalf("a house claimed by another controller: got %v", err)
+	}
+}
+
+var (
+	sharedApp     *App
+	sharedAppOnce sync.Once
+)
+
+// simApp is one simulated controller for all the tests: an app replaces the
+// package's clock when it starts, which a real process does only once.
+func simApp(t *testing.T) *App {
+	sharedAppOnce.Do(func() {
+		var err error
+		if sharedApp, err = newApp("", "", true, 1); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if c := sharedApp.cloud.Swap(nil); c != nil {
+		c.Stop()
+	}
+	sharedApp.store.Update(func(c *Config) error { c.Cloud, c.Location = CloudConf{}, nil; return nil })
+	return sharedApp
+}
+
+func post(a *App, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	a.handler.ServeHTTP(w, req)
+	return w
+}
+
+func TestConnectFromThePage(t *testing.T) {
+	fake := &fakeFirebase{users: map[string]string{}, docs: map[string]map[string]any{}}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	defer func(f func(string, string, string, string) *firestore.Client) { newFirestore = f }(newFirestore)
+	newFirestore = func(project, key, email, pw string) *firestore.Client {
+		c := firestore.New("p", key, email, pw)
+		c.AuthURL, c.TokenURL, c.BaseURL = srv.URL+"/v1/accounts:", srv.URL+"/v1/token", srv.URL+"/v1/"
+		return c
+	}
+	a := simApp(t)
+	if w := post(a, "/api/cloud/connect", `{"owners":[]}`); w.Code != 400 {
+		t.Fatalf("connecting with nobody allowed in: %d", w.Code)
+	}
+	if w := post(a, "/api/cloud/connect", `{"owners":["Owner@Example.com"]}`); w.Code != 204 {
+		t.Fatalf("connect: %d %s", w.Code, w.Body)
+	}
+	conf := a.store.Get().Cloud
+	if conf.House == "" || a.cloud.Load() == nil || !slices.Equal(conf.Owners, []string{"owner@example.com"}) {
+		t.Fatalf("not connected: %+v", conf)
+	}
+	fake.mu.Lock()
+	dev := fake.docs["houses/"+conf.House]["device"]
+	fake.mu.Unlock()
+	if dev == nil {
+		t.Fatal("no house document created")
+	}
+	if w := post(a, "/api/cloud/connect", `{"owners":["x@example.com"]}`); w.Code != 400 {
+		t.Fatalf("connecting twice: %d", w.Code)
+	}
+	if w := post(a, "/api/cloud/disconnect", `{}`); w.Code != 204 || a.cloud.Load() != nil || a.store.Get().Cloud.House != "" {
+		t.Fatalf("disconnect: %d, still %+v", w.Code, a.store.Get().Cloud)
+	}
+}
+
+func TestWeather(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("latitude") != "54.69" || r.URL.Query().Get("longitude") != "25.29" {
+			t.Errorf("asked for %s", r.URL.RawQuery)
+		}
+		w.Write([]byte(`{"current":{"time":"2026-11-03T14:00","temperature_2m":4.5}}`))
+	}))
+	defer srv.Close()
+	a := simApp(t)
+	a.weather.mu.Lock()
+	a.weather.url = srv.URL
+	a.weather.mu.Unlock()
+	if w := post(a, "/api/location", `{"name":"Vilnius, Lietuva","lat":54.68621,"lon":25.28599}`); w.Code != 204 {
+		t.Fatalf("location: %d %s", w.Code, w.Body)
+	}
+	loc := a.store.Get().Location
+	if loc == nil || loc.Lat != 54.69 || loc.Lon != 25.29 {
+		t.Fatalf("the location should be kept to about 1 km: %+v", loc)
+	}
+	for i := 0; i < 100; i++ { // setting the location makes the weather loop fetch
+		if _, _, ok := a.weather.Now(); ok {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if temp, _, ok := a.weather.Now(); !ok || temp != 4.5 {
+		t.Fatalf("weather: %v %v", temp, ok)
+	}
+	if w := post(a, "/api/location", `{"lat":91,"lon":0}`); w.Code != 400 {
+		t.Fatalf("an impossible location was accepted")
+	}
+	if w := post(a, "/api/location", `{}`); w.Code != 204 || a.store.Get().Location != nil {
+		t.Fatalf("removing the location: %d", w.Code)
+	}
+	if _, _, ok := a.weather.Now(); ok {
+		t.Fatal("the old place's temperature should be forgotten")
 	}
 }

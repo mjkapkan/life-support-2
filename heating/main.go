@@ -25,8 +25,8 @@ func main() {
 	rounds := flag.Int("rounds", 30, "with -check-bus: how many rounds to read")
 	expect := flag.Int("expect", 0, "with -check-bus: how many sensors are connected (0: do not check)")
 	doJoin := flag.Bool("cloud-join", false, "connect this controller to a Firebase project for remote access, and exit")
-	project := flag.String("project", "", "with -cloud-join: the Firebase project ID")
-	apiKey := flag.String("api-key", "", "with -cloud-join: the project's web API key")
+	project := flag.String("project", cloudProject, "with -cloud-join: the Firebase project ID")
+	apiKey := flag.String("api-key", cloudAPIKey, "with -cloud-join: the project's web API key")
 	owners := flag.String("owners", "", "with -cloud-join: e-mail addresses allowed to use the remote page, comma separated")
 	flag.Parse()
 	switch {

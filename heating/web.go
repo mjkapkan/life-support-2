@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -37,6 +38,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/schedule", handle(a, a.setSchedule))
 	mux.HandleFunc("POST /api/hold", handle(a, a.setHold))
 	mux.HandleFunc("POST /api/cloud", handle(a, a.setOwners))
+	mux.HandleFunc("POST /api/cloud/connect", handle(a, a.connectCloud))
+	mux.HandleFunc("POST /api/cloud/disconnect", handle(a, a.disconnectCloud))
+	mux.HandleFunc("POST /api/location", handle(a, a.setLocation))
 	if a.sim != nil {
 		mux.HandleFunc("POST /api/sim", handle(a, a.sim.control))
 	}
@@ -115,12 +119,18 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 
 	var v struct {
-		Now       int64        `json:"now"`
-		Uptime    int64        `json:"uptime"`
-		Sim       *simStatus   `json:"sim"`
-		Alarms    []string     `json:"alarms"`
-		Stove     *float64     `json:"stove"`
-		Room      *float64     `json:"room"`
+		Now     int64      `json:"now"`
+		Uptime  int64      `json:"uptime"`
+		Sim     *simStatus `json:"sim"`
+		Alarms  []string   `json:"alarms"`
+		Stove   *float64   `json:"stove"`
+		Room    *float64   `json:"room"`
+		Outdoor *float64   `json:"outdoor"` // from a sensor with the outdoor role
+		Weather *struct {
+			Temp float64 `json:"temp"`
+			At   int64   `json:"at"`
+		} `json:"weather"` // the outside temperature for the location, if fetched lately
+		Location  *Location    `json:"location"`
 		FloorRet  *float64     `json:"floor_return"`
 		HouseRet  *float64     `json:"house_return"`
 		Stability Stability    `json:"stability"`
@@ -169,14 +179,21 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	if v.HouseTarget.Source == "" { // before the first control step
 		v.HouseTarget = cfg.houseTarget(now(), v.ClockOK)
 	}
-	if a.cloud != nil {
-		v.Cloud = a.cloud.view(lang, cfg.Cloud)
+	if c := a.cloud.Load(); c != nil {
+		v.Cloud = c.view(lang, cfg.Cloud)
 	}
 	v.Identify = int(a.sensors.FastLeft().Seconds())
 	for _, e := range a.events.Recent(40) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
-	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet, roleHouseReturn: &v.HouseRet} {
+	v.Location = cfg.Location
+	if temp, at, ok := a.weather.Now(); ok {
+		v.Weather = &struct {
+			Temp float64 `json:"temp"`
+			At   int64   `json:"at"`
+		}{temp, at.Unix()}
+	}
+	for role, dst := range map[string]**float64{roleStove: &v.Stove, roleRoom: &v.Room, roleFloorReturn: &v.FloorRet, roleHouseReturn: &v.HouseRet, roleOutdoor: &v.Outdoor} {
 		if t, ok := roleValue(cfg, readings, role); ok {
 			*dst = &t
 		}
@@ -547,5 +564,68 @@ func (a *App) setOwners(req struct{ Owners []string }) error {
 		return err
 	}
 	a.events.Add(M("ev.owners", strings.Join(list, ", ")))
+	return nil
+}
+
+// setLocation is where the house is, for the outside temperature; {} removes it.
+func (a *App) setLocation(l Location) error {
+	if l == (Location{}) {
+		if err := a.store.Update(func(c *Config) error { c.Location = nil; return nil }); err != nil {
+			return err
+		}
+		a.events.Add(M("ev.location_cleared"))
+		a.weather.Moved()
+		return nil
+	}
+	if err := l.validate(); err != nil {
+		return err
+	}
+	l.Name = strings.TrimSpace(l.Name)
+	l.Lat, l.Lon = math.Round(l.Lat*100)/100, math.Round(l.Lon*100)/100 // about 1 km: enough for the weather
+	if err := a.store.Update(func(c *Config) error { c.Location = &l; return nil }); err != nil {
+		return err
+	}
+	a.events.Add(M("ev.location", l.Name))
+	a.weather.Moved()
+	return nil
+}
+
+// connectCloud joins the remote page from the page at home. Like the owners
+// list, it is not among the remote paths.
+func (a *App) connectCloud(req struct{ Owners []string }) error {
+	if a.store.Get().Cloud.House != "" {
+		return errMsg("v.cloud_joined")
+	}
+	list, err := parseOwners(req.Owners)
+	if err != nil {
+		return err
+	}
+	if len(list) == 0 {
+		return errMsg("v.owners_none")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	conf, err := joinCloud(ctx, cloudProject, cloudAPIKey, list)
+	if err != nil {
+		return errMsg("cloud.join_failed", err.Error())
+	}
+	if err := a.store.Update(func(c *Config) error { c.Cloud = conf; return nil }); err != nil {
+		return err
+	}
+	a.events.Add(M("ev.cloud_joined", strings.Join(list, ", ")))
+	a.startCloud(conf)
+	return nil
+}
+
+// disconnectCloud stops the sync and forgets the house. What was uploaded
+// stays in Firestore; connecting again starts a new house.
+func (a *App) disconnectCloud(struct{}) error {
+	if c := a.cloud.Swap(nil); c != nil {
+		c.Stop()
+	}
+	if err := a.store.Update(func(c *Config) error { c.Cloud = CloudConf{}; return nil }); err != nil {
+		return err
+	}
+	a.events.Add(M("ev.cloud_left"))
 	return nil
 }

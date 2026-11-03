@@ -47,10 +47,12 @@ type App struct {
 	hist    *History
 	events  *EventLog
 	sim     *Sim
-	cloud   *Cloud // nil without remote access
+	cloud   atomic.Pointer[Cloud] // nil without remote access
+	weather *Weather
 	started time.Time
 	kick    chan struct{}
 	handler http.Handler
+	dataDir string
 
 	mu          sync.Mutex
 	main, floor Decision
@@ -92,6 +94,8 @@ func newApp(configPath, dataDir string, sim bool, simSpeed float64) (*App, error
 		a.sensors.byID[s.ID] = &sensorState{}
 	}
 	a.zb = newZigbee(store, a.events, openStick(store))
+	a.weather = newWeather(store)
+	go a.weather.run()
 	if a.sim != nil {
 		a.sensors.open = func() (onewire.Port, string, error) { return a.sim.bus, "simulated bus", nil }
 		a.sensors.convertWait = 0
@@ -115,17 +119,24 @@ func newApp(configPath, dataDir string, sim bool, simSpeed float64) (*App, error
 	go a.zb.run()
 	go a.controlLoop()
 	a.handler = a.routes()
+	a.dataDir = dataDir
 	if c := cfg.Cloud; c.Project != "" && c.House != "" && c.Email != "" {
-		a.cloud = newCloud(a, c, dataDir)
-		go a.cloud.run()
+		a.startCloud(c)
 	}
 	return a, nil
+}
+
+func (a *App) startCloud(c CloudConf) {
+	cl := newCloud(a, c, a.dataDir)
+	a.cloud.Store(cl)
+	go cl.run()
 }
 
 // clockOK reports whether the clock can be trusted for the schedule: set by
 // NTP, or agreeing with Google's servers, or simulated.
 func (a *App) clockOK() bool {
-	return a.sim != nil || clockSynced() || a.cloud != nil && a.cloud.TimeOK()
+	c := a.cloud.Load()
+	return a.sim != nil || clockSynced() || c != nil && c.TimeOK()
 }
 
 func (a *App) sensorFound(id string) {
@@ -242,5 +253,8 @@ func (a *App) record(t time.Time) {
 		}
 	}
 	a.mu.Unlock()
+	if temp, _, ok := a.weather.Now(); ok {
+		vals["weather:outdoor"] = temp
+	}
 	a.hist.Record(t, vals)
 }

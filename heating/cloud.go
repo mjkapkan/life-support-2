@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -48,13 +49,33 @@ const (
 // remotePaths are what the remote page may change. Pairing, forgetting a
 // plug and finding a sensor by touch need someone at the hardware, and who
 // may use the remote page is decided at home, so those stay local.
-var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan"}
+var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location"}
+
+// The Firebase project the remote page runs in, from cloud/project.json,
+// which the page's build uses too: to run your own, change that file (see
+// "Remote access" in the README). The values are public; access is decided
+// by cloud/firestore.rules.
+//
+//go:embed cloud/project.json
+var projectJSON []byte
+
+var cloudProject, cloudAPIKey = func() (string, string) {
+	var p struct{ ProjectID, APIKey string }
+	if err := json.Unmarshal(projectJSON, &p); err != nil {
+		panic("cloud/project.json: " + err.Error())
+	}
+	return p.ProjectID, p.APIKey
+}()
+
+var newFirestore = firestore.New // tests point it at a fake
 
 type Cloud struct {
 	a          *App
 	fs         *firestore.Client
 	house      string // document path
 	cursorPath string
+	stop       chan struct{}
+	stopOnce   sync.Once
 
 	mu       sync.Mutex
 	status   Msg
@@ -79,8 +100,8 @@ type Cloud struct {
 }
 
 func newCloud(a *App, conf CloudConf, dataDir string) *Cloud {
-	c := &Cloud{a: a, fs: firestore.New(conf.Project, conf.APIKey, conf.Email, conf.Password),
-		house: "houses/" + conf.House, status: M("cloud.connecting"), lang: "en",
+	c := &Cloud{a: a, fs: newFirestore(conf.Project, conf.APIKey, conf.Email, conf.Password),
+		house: "houses/" + conf.House, status: M("cloud.connecting"), lang: "en", stop: make(chan struct{}),
 		done: map[string]bool{}, results: map[string]time.Time{}, unsent: map[string]map[string]any{}}
 	c.cursor.Metrics = now().AddDate(0, 0, -a.store.Get().HistoryDays).Unix() // first time: all history kept
 	if dataDir != "" {
@@ -122,9 +143,16 @@ func (c *Cloud) run() {
 		} else {
 			backoff = cloudPoll
 		}
-		time.Sleep(wait) // real time, also in a simulation
+		select {
+		case <-time.After(wait): // real time, also in a simulation
+		case <-c.stop:
+			return
+		}
 	}
 }
+
+// Stop ends the sync after the round in progress.
+func (c *Cloud) Stop() { c.stopOnce.Do(func() { close(c.stop) }) }
 
 // cycle is one round: read the house document, run new commands, upload.
 func (c *Cloud) cycle() error {
@@ -387,9 +415,30 @@ func parseOwners(in []string) ([]string, error) {
 	return out, nil
 }
 
-// cloudJoin connects this controller to a Firebase project: it creates the
-// controller's own account and its house document, and saves both to the
-// configuration. Run once; from then on the controller syncs while it runs.
+// joinCloud connects a controller to a Firebase project: it creates the
+// controller's own account and its house document, and returns what the
+// configuration needs to keep. Done once, from the page or with -cloud-join.
+func joinCloud(ctx context.Context, project, apiKey string, owners []string) (CloudConf, error) {
+	house := randomText(16, hex.EncodeToString)
+	conf := CloudConf{Project: project, APIKey: apiKey, House: house, Owners: owners,
+		Email:    "house-" + house[:16] + "@" + project + ".firebaseapp.com",
+		Password: randomText(24, base64.RawURLEncoding.EncodeToString)}
+	fs := newFirestore(project, apiKey, conf.Email, conf.Password)
+	if err := fs.SignUp(ctx); err != nil {
+		return conf, fmt.Errorf("creating the controller's account: %w", err)
+	}
+	uid, err := fs.Ready(ctx)
+	no := false
+	if err == nil {
+		err = fs.Patch(ctx, "houses/"+house, map[string]any{"device": uid, "owners": owners, "created": time.Now()}, nil, &no)
+	}
+	if err != nil {
+		return conf, fmt.Errorf("creating the house: %w", err)
+	}
+	return conf, nil
+}
+
+// cloudJoin is -cloud-join: joinCloud for a configuration file.
 func cloudJoin(configPath, project, apiKey, owners string) int {
 	store, err := loadConfig(configPath)
 	if err != nil {
@@ -401,36 +450,22 @@ func cloudJoin(configPath, project, apiKey, owners string) int {
 		return 1
 	}
 	list, err := parseOwners(strings.Split(owners, ","))
-	if err != nil || project == "" || apiKey == "" {
-		fmt.Fprintln(os.Stderr, "need -project, -api-key and -owners (e-mail addresses, comma separated)", err)
+	if err != nil || len(list) == 0 {
+		fmt.Fprintln(os.Stderr, "need -owners: e-mail addresses, comma separated", err)
 		return 2
 	}
-	house := randomText(16, hex.EncodeToString)
-	conf := CloudConf{Project: project, APIKey: apiKey, House: house, Owners: list,
-		Email:    "house-" + house[:16] + "@" + project + ".firebaseapp.com",
-		Password: randomText(24, base64.RawURLEncoding.EncodeToString)}
-	fs := firestore.New(project, apiKey, conf.Email, conf.Password)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := fs.SignUp(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "creating the controller's account: %v\n(is Email/Password sign-in enabled in the Firebase console?)\n", err)
-		return 1
-	}
-	uid, err := fs.Ready(ctx)
-	no := false
+	conf, err := joinCloud(ctx, project, apiKey, list)
 	if err == nil {
-		err = fs.Patch(ctx, "houses/"+house, map[string]any{"device": uid, "owners": list, "created": time.Now()}, nil, &no)
+		err = store.Update(func(c *Config) error { c.Cloud = conf; return nil })
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "creating the house document: %v\n(are the Firestore rules from cloud/firestore.rules deployed?)\n", err)
-		return 1
-	}
-	if err := store.Update(func(c *Config) error { c.Cloud = conf; return nil }); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	fmt.Printf("Joined project %s as house %s.\nRemote page: https://%s.web.app\nAllowed in: %s\n",
-		project, house, project, strings.Join(list, ", "))
+		project, conf.House, project, strings.Join(list, ", "))
 	return 0
 }
 

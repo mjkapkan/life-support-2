@@ -158,6 +158,12 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 .events li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .events time { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+.home .stove { flex-wrap: wrap; column-gap: 20px; }
+.home .stove .pair { display: inline-flex; align-items: baseline; gap: 8px; }
+.home .stove .pair small { font-size: 12px; color: var(--muted); }
+.link { border: 0; background: none; color: var(--accent); padding: 4px 0; min-height: 0; font-size: 14px; text-decoration: underline; }
+.picks { display: grid; gap: 6px; margin-top: 8px; }
+.picks button { text-align: left; font-size: 14px; }
 .home .sched { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
 .home .sched button { min-height: 30px; padding: 2px 10px; font-size: 13px; margin-left: 6px; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 36px; font-size: 15px; }
@@ -228,7 +234,9 @@ body.remote .local-only { display: none !important; }
       <button data-step="room_target" data-by="0.5" data-i18n-aria="raise" aria-label="Raise">+</button>
     </div>
     <div class="sched" id="sched"></div>
-    <div class="stove"><span class="muted" data-i18n="stove">Stove</span><b id="stoveSmall">–</b></div>
+    <div class="stove"><span class="pair"><span class="muted" data-i18n="stove">Stove</span><b id="stoveSmall">–</b></span>
+      <span class="pair" id="outPair" hidden><span class="muted" data-i18n="outside">Outside</span><b id="outSmall"></b><small id="outSrc"></small></span></div>
+    <button id="addLoc" class="link" hidden data-i18n="loc_add"></button>
   </section>
 
   <button id="more" class="more" aria-expanded="false"></button>
@@ -321,6 +329,15 @@ body.remote .local-only { display: none !important; }
         <span id="schedMsg" class="small muted"></span><button id="saveSched" class="primary" data-i18n="sch_save">Save schedule</button></div>
     </details>
 
+    <details class="card fold" id="locFold">
+      <summary><h2 data-i18n="loc_h">Location and weather</h2><span class="sum" id="locSum"></span></summary>
+      <p class="small muted" data-i18n="loc_help"></p>
+      <div class="row"><input id="locQ" type="text" autocomplete="street-address" style="flex:1 1 200px;width:auto"><button id="locFind" data-i18n="loc_find">Find</button></div>
+      <div class="row" style="margin-top:8px"><button id="locHere" data-i18n="loc_here" hidden></button><span class="spacer"></span><button id="locClear" data-i18n="loc_clear" hidden></button></div>
+      <div class="picks" id="locPicks"></div>
+      <p class="small" id="locMsg"></p>
+    </details>
+
     <details class="card fold">
       <summary><h2 data-i18n="settings">Settings</h2><span class="sum" data-i18n="settings_sum"></span></summary>
       <form id="settings" class="settings"></form>
@@ -336,12 +353,13 @@ body.remote .local-only { display: none !important; }
     <details class="card fold local-only" id="cloudFold">
       <summary><h2 data-i18n="remote">Remote access</h2><span class="sum" id="cloudSum"></span></summary>
       <p class="small" id="cloudStatus"></p>
-      <div id="cloudOn">
-        <label class="small muted" for="owners" data-i18n="cl_owners"></label>
-        <textarea id="owners" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-        <div class="row" style="margin-top:10px"><a id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
-          <span id="ownersMsg" class="small muted"></span><button id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
-      </div>
+      <label class="small muted" for="owners" data-i18n="cl_owners"></label>
+      <textarea id="owners" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></textarea>
+      <div class="row" style="margin-top:10px" id="cloudOff"><span class="spacer"></span><span id="connectMsg" class="small muted"></span>
+        <button id="connect" class="primary" data-i18n="cl_connect">Connect</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn"><a id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
+        <span id="ownersMsg" class="small muted"></span><button id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn2"><span class="spacer"></span><button id="disconnect" data-i18n="cl_disconnect">Disconnect</button></div>
     </details>
   </div>
 </main>
@@ -349,13 +367,21 @@ body.remote .local-only { display: none !important; }
 'use strict';
 const L = {
   en: {
+    outside: 'Outside', out_weather: 'weather', out_sensor: 'sensor', r_weather: 'Outside (weather)',
+    loc_add: 'Add the address to show the outside temperature', loc_h: 'Location and weather',
+    loc_help: 'The address is looked up with OpenStreetMap, and the outside temperature for it comes from Open-Meteo. Only the town and a position rounded to about 1 km are kept.',
+    loc_ph: 'Street and town', loc_find: 'Find', loc_here: "Use this device's location", loc_clear: 'Remove',
+    loc_pick: 'Choose the right one:', loc_nothing: 'Nothing found. Try the town or village name.', loc_none: 'not set', loc_failed: 'The address search did not answer: {0}',
+    cl_connect_help: 'Connect this controller to the remote page. The people listed can then see and change it from anywhere, after signing in with Google or an e-mail link.',
+    cl_connect: 'Connect', cl_connecting: 'Connecting…', cl_disconnect: 'Disconnect',
+    cl_disconnect_q: 'Disconnect from the remote page? It stops working for this house; what was uploaded stays in Firebase.',
     schedule: 'Heating schedule', sch_on: 'Follow the schedule',
     sch_help: 'From each switch time on, the house target is the one set there, until the next. The −/+ buttons on the home screen change it until the next switch.',
     sch_at: 'Time', sch_target: 'House °C', sch_add: 'Add a switch time', sch_save: 'Save schedule', sch_none: 'No switch times yet.', sch_remove: 'Remove',
     sch_sum_on: 'on, {0} switch times', sch_sum_off: 'off', sch_until: 'Schedule: until {0}, then {1} °C', sch_held: 'Set by hand until {0}',
     sch_resume: 'Back to schedule', sch_no_clock: "Schedule paused: the controller's clock is not set yet", wd: 'Mo,Tu,We,Th,Fr,Sa,Su',
     remote: 'Remote access', cl_off: 'not set up', cl_ok: 'connected', cl_bad: 'no connection',
-    cl_not_set: 'Not set up on this controller. See "Remote access" in the README.', cl_status: '{0} · last contact {1}',
+    cl_status: '{0} · last contact {1}',
     cl_owners: 'E-mail addresses that may use the remote page, one per line', cl_save: 'Save', cl_page: 'Open the remote page',
     rm_signin: 'Sign in to see the house', rm_google: 'Sign in with Google', rm_email: 'E-mail address', rm_link: 'Email me a sign-in link',
     rm_link_sent: 'Check your mailbox and open the link on this device.', rm_not_owner: '{0} may not use this house. Add the address on the page at home, under Remote access.',
@@ -409,13 +435,21 @@ const L = {
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
+    outside: 'Lauke', out_weather: 'orai', out_sensor: 'jutiklis', r_weather: 'Lauke (orai)',
+    loc_add: 'Pridėkite adresą, kad matytumėte lauko temperatūrą', loc_h: 'Vieta ir orai',
+    loc_help: 'Adresas ieškomas per OpenStreetMap, o lauko temperatūra gaunama iš Open-Meteo. Saugomas tik miestas ir maždaug 1 km tikslumo padėtis.',
+    loc_ph: 'Gatvė ir miestas', loc_find: 'Ieškoti', loc_here: 'Naudoti šio įrenginio vietą', loc_clear: 'Pašalinti',
+    loc_pick: 'Pasirinkite tinkamą:', loc_nothing: 'Nieko nerasta. Pabandykite miesto ar kaimo pavadinimą.', loc_none: 'nenustatyta', loc_failed: 'Adresų paieška neatsakė: {0}',
+    cl_connect_help: 'Prijunkite šį valdiklį prie nuotolinio puslapio. Tada nurodyti žmonės galės jį matyti ir keisti iš bet kur, prisijungę su Google arba el. pašto nuoroda.',
+    cl_connect: 'Prijungti', cl_connecting: 'Jungiama…', cl_disconnect: 'Atjungti',
+    cl_disconnect_q: 'Atjungti nuo nuotolinio puslapio? Šiems namams jis nebeveiks; įkelti duomenys liks Firebase.',
     schedule: 'Šildymo tvarkaraštis', sch_on: 'Laikytis tvarkaraščio',
     sch_help: 'Nuo kiekvieno perjungimo laiko galioja ten nustatyta namų temperatūra, iki kito perjungimo. Mygtukai −/+ pagrindiniame ekrane ją pakeičia iki kito perjungimo.',
     sch_at: 'Laikas', sch_target: 'Namai °C', sch_add: 'Pridėti perjungimą', sch_save: 'Išsaugoti tvarkaraštį', sch_none: 'Perjungimų dar nėra.', sch_remove: 'Pašalinti',
     sch_sum_on: 'įjungtas, perjungimų: {0}', sch_sum_off: 'išjungtas', sch_until: 'Tvarkaraštis: iki {0}, po to {1} °C', sch_held: 'Pakeista rankiniu būdu iki {0}',
     sch_resume: 'Grįžti prie tvarkaraščio', sch_no_clock: 'Tvarkaraštis sustabdytas: valdiklio laikrodis dar nenustatytas', wd: 'Pr,An,Tr,Kt,Pn,Št,Sk',
     remote: 'Nuotolinė prieiga', cl_off: 'nenustatyta', cl_ok: 'prisijungta', cl_bad: 'nėra ryšio',
-    cl_not_set: 'Šiame valdiklyje nenustatyta. Žr. README skyrių „Remote access“.', cl_status: '{0} · paskutinis ryšys {1}',
+    cl_status: '{0} · paskutinis ryšys {1}',
     cl_owners: 'El. pašto adresai, kuriems leidžiama naudotis nuotoliniu puslapiu, po vieną eilutėje', cl_save: 'Išsaugoti', cl_page: 'Atidaryti nuotolinį puslapį',
     rm_signin: 'Prisijunkite, kad matytumėte namus', rm_google: 'Prisijungti su Google', rm_email: 'El. pašto adresas', rm_link: 'Atsiųsti prisijungimo nuorodą',
     rm_link_sent: 'Patikrinkite paštą ir atidarykite nuorodą šiame įrenginyje.', rm_not_owner: '{0} negali naudotis šiais namais. Pridėkite adresą namų puslapyje, skiltyje „Nuotolinė prieiga“.',
@@ -469,13 +503,21 @@ const L = {
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
+    outside: 'Надворі', out_weather: 'погода', out_sensor: 'датчик', r_weather: 'Надворі (погода)',
+    loc_add: 'Додайте адресу, щоб бачити температуру надворі', loc_h: 'Місце і погода',
+    loc_help: 'Адресу шукають через OpenStreetMap, а температуру надворі для неї беруть з Open-Meteo. Зберігається лише місто й положення з точністю близько 1 км.',
+    loc_ph: 'Вулиця і місто', loc_find: 'Знайти', loc_here: 'Використати місце цього пристрою', loc_clear: 'Видалити',
+    loc_pick: 'Виберіть потрібне:', loc_nothing: 'Нічого не знайдено. Спробуйте назву міста чи села.', loc_none: 'не встановлено', loc_failed: 'Пошук адрес не відповів: {0}',
+    cl_connect_help: "Під'єднайте цей контролер до віддаленої сторінки. Тоді вказані люди зможуть бачити й змінювати його звідусіль, увійшовши через Google або посилання з пошти.",
+    cl_connect: "Під'єднати", cl_connecting: "Під'єднання…", cl_disconnect: "Від'єднати",
+    cl_disconnect_q: "Від'єднати від віддаленої сторінки? Для цього будинку вона перестане працювати; завантажені дані залишаться у Firebase.",
     schedule: 'Розклад опалення', sch_on: 'Дотримуватися розкладу',
     sch_help: 'З кожного часу перемикання діє встановлена там температура в будинку — до наступного перемикання. Кнопки −/+ на головному екрані змінюють її до наступного перемикання.',
     sch_at: 'Час', sch_target: 'Будинок °C', sch_add: 'Додати перемикання', sch_save: 'Зберегти розклад', sch_none: 'Перемикань ще немає.', sch_remove: 'Видалити',
     sch_sum_on: 'увімкнено, перемикань: {0}', sch_sum_off: 'вимкнено', sch_until: 'Розклад: до {0}, потім {1} °C', sch_held: 'Змінено вручну до {0}',
     sch_resume: 'Повернутися до розкладу', sch_no_clock: 'Розклад призупинено: годинник контролера ще не встановлено', wd: 'Пн,Вт,Ср,Чт,Пт,Сб,Нд',
     remote: 'Віддалений доступ', cl_off: 'не налаштовано', cl_ok: "з'єднано", cl_bad: "немає з'єднання",
-    cl_not_set: 'На цьому контролері не налаштовано. Див. розділ «Remote access» у README.', cl_status: "{0} · останній зв'язок {1}",
+    cl_status: "{0} · останній зв'язок {1}",
     cl_owners: 'Адреси електронної пошти, яким дозволено віддалену сторінку, по одній у рядку', cl_save: 'Зберегти', cl_page: 'Відкрити віддалену сторінку',
     rm_signin: 'Увійдіть, щоб бачити будинок', rm_google: 'Увійти через Google', rm_email: 'Адреса електронної пошти', rm_link: 'Надіслати посилання для входу',
     rm_link_sent: 'Перевірте пошту й відкрийте посилання на цьому пристрої.', rm_not_owner: '{0} не має доступу до цього будинку. Додайте адресу на сторінці вдома, у розділі «Віддалений доступ».',
@@ -620,6 +662,13 @@ function renderHome() {
     : ht.source === 'hold' ? esc(t('sch_held', hm(ht.until))) + ` <button id="resume">${esc(t('sch_resume'))}</button>`
     : ht.source === 'no_clock' ? esc(t('sch_no_clock')) : '';
   if ($('#sched').dataset.html !== sl) $('#sched').innerHTML = $('#sched').dataset.html = sl;
+  const out = s.outdoor != null ? s.outdoor : s.weather ? s.weather.temp : null;
+  $('#outPair').hidden = out == null;
+  if (out != null) {
+    $('#outSmall').textContent = num(out) + ' °C';
+    $('#outSrc').textContent = s.outdoor != null ? '' : t('out_weather');
+  }
+  $('#addLoc').hidden = out != null || !!s.location;
 }
 
 function renderOverview() {
@@ -774,10 +823,32 @@ function drawPeriods() {
     <label>${esc(t('sch_target'))}<input type="number" class="tgt" step="0.5" min="5" max="30" inputmode="decimal" value="${p.target}"></label>
     <button type="button" class="rm" aria-label="${esc(t('sch_remove'))}">✕</button></div>`).join('') || `<p class="small muted">${esc(t('sch_none'))}</p>`;
 }
+let picks = [];
+function renderLocation() {
+  const l = state.location;
+  $('#locSum').textContent = l ? l.name : t('loc_none');
+  $('#locClear').hidden = !l;
+  $('#locHere').hidden = !(window.isSecureContext && navigator.geolocation); // not on plain http at home
+  $('#locQ').placeholder = t('loc_ph');
+}
+// Address search in the browser, with OpenStreetMap's Nominatim: the router
+// keeps only the town and a position rounded to about 1 km.
+const placeName = (a, full) => {
+  const town = a && (a.city || a.town || a.village || a.hamlet || a.municipality || a.county);
+  return town ? town + (a.country ? ', ' + a.country : '') : full.split(',').slice(0, 2).join(',').trim();
+};
+async function nominatim(path, params) {
+  const r = await fetch('https://nominatim.openstreetmap.org/' + path + '?' + new URLSearchParams({format: 'json', addressdetails: 1, 'accept-language': lang, ...params}));
+  if (!r.ok) throw new Error(r.statusText);
+  return r.json();
+}
+const saveLocation = p => post('/api/location', {name: p.name, lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100});
+
 function renderCloud(c) {
   $('#cloudSum').textContent = !c ? t('cl_off') : c.ok ? t('cl_ok') : t('cl_bad');
-  $('#cloudOn').hidden = !c;
-  if (!c) { $('#cloudStatus').textContent = t('cl_not_set'); return; }
+  $('#cloudOn').hidden = $('#cloudOn2').hidden = !c;
+  $('#cloudOff').hidden = !!c;
+  if (!c) { $('#cloudStatus').textContent = t('cl_connect_help'); return; }
   $('#cloudStatus').textContent = t('cl_status', c.status, c.last_sync ? ago(Date.now() / 1000 - c.last_sync) : t('never'));
   $('#cloudLink').href = `https://${c.project}.web.app`;
   if (!ownersDirty) $('#owners').value = (c.owners || []).join('\n');
@@ -860,6 +931,7 @@ function render() {
   renderPlugs(s.zigbee);
   if (!settingsShown) { showSettings(s.settings); settingsShown = true; }
   renderSchedule();
+  renderLocation();
   renderCloud(s.cloud);
   const day = ts => new Date(ts * 1000).toLocaleString(LOCALE[lang], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
   $('#events').innerHTML = (s.events || []).map(e => `<li><time>${day(e.t)}</time><span>${esc(e.msg)}</span></li>`).join('');
@@ -902,6 +974,7 @@ function drawChart() {
   const known = state ? state.sensors : [];
   const series = h.ids.map((id, i) => ({id, i: i + 1})).filter(s => !s.id.startsWith('pump:')).map(s => {
     const k = known.find(x => x.id === s.id);
+    if (s.id === 'weather:outdoor') return {...s, name: t('r_weather'), role: 'outdoor'};
     return {...s, name: k ? (k.name || t('r_' + k.role)) : s.id, role: k ? k.role : ''};
   }).filter(s => rows.some(r => r[s.i] != null));
   let lo = Infinity, hi = -Infinity;
@@ -985,6 +1058,48 @@ document.addEventListener('click', async e => {
       schedDirty = false;
       $('#schedMsg').textContent = t('saved');
       setTimeout(() => { $('#schedMsg').textContent = ''; }, 3000);
+    } else if (b.id === 'addLoc') {
+      $('#details').hidden = false;
+      showMore();
+      if (state) render();
+      $('#locFold').open = true;
+      $('#locFold').scrollIntoView({behavior: 'smooth', block: 'start'});
+      return $('#locQ').focus();
+    } else if (b.id === 'locFind') {
+      const q = $('#locQ').value.trim();
+      if (!q) return $('#locQ').focus();
+      try {
+        picks = (await nominatim('search', {q, limit: 5})).map(x => ({name: placeName(x.address, x.display_name), lat: +x.lat, lon: +x.lon, full: x.display_name}));
+      } catch (err) {
+        return ($('#locMsg').textContent = t('loc_failed', err.message));
+      }
+      $('#locMsg').textContent = picks.length ? t('loc_pick') : t('loc_nothing');
+      $('#locPicks').innerHTML = picks.map((p, i) => `<button data-pick="${i}">${esc(p.full)}</button>`).join('');
+      return;
+    } else if (b.dataset.pick) {
+      await saveLocation(picks[+b.dataset.pick]);
+      picks = [];
+      $('#locPicks').innerHTML = $('#locMsg').textContent = '';
+      $('#locQ').value = '';
+    } else if (b.id === 'locHere') {
+      const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 20000}));
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      let name = `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+      try { const r = await nominatim('reverse', {lat, lon, zoom: 10}); name = placeName(r.address, r.display_name || name); } catch (err) { /* keep the numbers */ }
+      await saveLocation({name, lat, lon});
+    } else if (b.id === 'locClear') {
+      await post('/api/location', {});
+    } else if (b.id === 'connect') {
+      $('#connectMsg').textContent = t('cl_connecting');
+      try {
+        await post('/api/cloud/connect', {owners: $('#owners').value.split(/[\s,;]+/).filter(Boolean)});
+      } finally {
+        $('#connectMsg').textContent = '';
+      }
+      ownersDirty = false;
+    } else if (b.id === 'disconnect') {
+      if (!confirm(t('cl_disconnect_q'))) return;
+      await post('/api/cloud/disconnect');
     } else if (b.id === 'resume') {
       await post('/api/hold', {target: 0});
     } else if (b.id === 'saveOwners') {

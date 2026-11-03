@@ -138,6 +138,7 @@ type Config struct {
 	Plugs           []PlugConf        `json:"plugs"`
 	Schedule        Schedule          `json:"schedule"`
 	Hold            *Hold             `json:"hold,omitempty"`
+	Location        *Location         `json:"location,omitempty"`
 	Cloud           CloudConf         `json:"cloud"`
 }
 
@@ -269,6 +270,10 @@ func (c Config) clone() Config {
 	if c.Hold != nil {
 		h := *c.Hold
 		c.Hold = &h
+	}
+	if c.Location != nil {
+		l := *c.Location
+		c.Location = &l
 	}
 	return c
 }

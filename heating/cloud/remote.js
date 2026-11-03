@@ -2,7 +2,8 @@
 // with its API requests answered from Firestore instead of from the router.
 // The controller reads commands from its house document every few seconds
 // and uploads its state, minute rows and events there (see ../cloud.go).
-// Loaded after the Firebase SDK and config.js, before the page's own script;
+// Loaded after the Firebase SDK and config.js (made from project.json by
+// build.sh), before the page's own script;
 // it uses the page's t(), ago() and lang once that script has run.
 (function () {
   'use strict';
@@ -12,7 +13,7 @@
   const auth = firebase.auth(), db = firebase.firestore();
   const $ = id => document.getElementById(id);
   // What the router accepts from here (remotePaths in cloud.go, and the simulator's controls).
-  const ALLOWED = ['/api/mode', '/api/settings', '/api/sensor', '/api/plug', '/api/schedule', '/api/hold', '/api/rescan', '/api/sim'];
+  const ALLOWED = ['/api/mode', '/api/settings', '/api/sensor', '/api/plug', '/api/schedule', '/api/hold', '/api/rescan', '/api/location', '/api/sim'];
 
   document.body.classList.add('remote', 'signed-out');
   const style = document.createElement('style');
@@ -29,7 +30,7 @@
       <div class="row" style="margin-top:10px"><input id="rmEmail" type="email" autocomplete="email" placeholder="name@example.com"><button id="rmLink" data-i18n="rm_link"></button></div>
       <p class="small" id="rmMsg"></p>
     </div>
-    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-i18n="rm_out"></button></div>`;
+    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><select id="rmHouse" hidden style="width:auto"></select><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-i18n="rm_out"></button></div>`;
   document.querySelector('main').prepend(card);
   const tr = (k, ...a) => (typeof t === 'function' ? t(k, ...a) : k);
 
@@ -91,15 +92,32 @@
     $('rmIn').hidden = !user;
     if (!user) return document.body.classList.add('signed-out');
     $('rmWho').textContent = tr('rm_as', user.email);
+    let docs;
     try {
-      const q = await db.collection('houses').where('owners', 'array-contains', (user.email || '').toLowerCase()).limit(1).get();
-      if (q.empty) throw new Error('no house');
-      ref = q.docs[0].ref;
+      docs = (await db.collection('houses').where('owners', 'array-contains', (user.email || '').toLowerCase()).limit(10).get()).docs;
+      if (!docs.length) throw new Error('no house');
     } catch (err) {
       $('rmOut').hidden = false;
       $('rmGoogle').hidden = $('rmLink').hidden = $('rmEmail').hidden = true;
       return showMsg(tr('rm_not_owner', user.email));
     }
+    // Someone with more than one house picks which; the choice is remembered.
+    const label = d => {
+      let st = {};
+      try { st = JSON.parse(d.data().live || '{}'); } catch (err) { /* not uploaded yet */ }
+      return (st.location && st.location.name || (st.sim ? 'Simulation' : 'House')) + ' · ' + d.id.slice(0, 6);
+    };
+    let saved = null;
+    try { saved = localStorage.getItem('rmHouse'); } catch (err) { /* private mode */ }
+    const pick = docs.find(d => d.id === saved) || docs[0];
+    $('rmHouse').innerHTML = docs.map(d => `<option value="${d.id}">${label(d).replace(/[&<>"]/g, '')}</option>`).join('');
+    $('rmHouse').value = pick.id;
+    $('rmHouse').hidden = docs.length < 2;
+    $('rmHouse').onchange = e => {
+      try { localStorage.setItem('rmHouse', e.target.value); } catch (err) { /* private mode */ }
+      location.reload();
+    };
+    ref = pick.ref;
     document.body.classList.remove('signed-out');
     ref.onSnapshot(s => {
       snap = s.data() || {};

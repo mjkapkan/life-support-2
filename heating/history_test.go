@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,8 +45,9 @@ func TestHistoryRingDiskAndOrder(t *testing.T) {
 			t.Fatalf("rows out of time order at %d", i)
 		}
 	}
-	if out.Rows[0][2] != nil {
-		t.Fatal("a NaN value should come out as null")
+	b := 1 + slices.Index(out.IDs, "B") // columns follow the order ids were first seen in, which varies
+	if b == 0 || out.Rows[0][b] != nil {
+		t.Fatalf("a NaN value should come out as null: ids %v, first row %v", out.IDs, out.Rows[0])
 	}
 
 	buf.Reset()
