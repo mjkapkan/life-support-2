@@ -92,11 +92,29 @@ router ── powered USB hub ─┬─ SONOFF ZBDongle-P (CC2652P, Z-Stack 3.x.
                            └─ USB-serial 1-Wire adapter (passive DS9097 type) ── DS18B20 × 5–6
 ```
 
-- **1-Wire bus.** Fit one 4.7 kΩ pull-up between data and +V for the whole
-  bus, not one per sensor; use a lower value only on long runs. Wire the
-  sensors as one chain, not a star. Give each sensor its own power wire
-  (3-wire mode): this adapter cannot supply the extra current that parasite
-  power needs, so parasite sensors are converted one at a time and are slower.
+- **1-Wire bus on a plain USB-serial board** (PL2303, CP2102, FT232 with
+  TXD/RXD pins). Tested with five sensors in a star, on branches up to 6 m:
+
+  ```
+  TXD ──[ about 1.1 kΩ ]──┐
+  RXD ────────────────────┴── data of every sensor
+  5V  ─────────────────────── +V of every sensor
+  GND ─────────────────────── GND of every sensor
+  ```
+
+  - **No resistor from data to +V.** The one in series with TXD holds the line
+    high and lets the sensors pull it low.
+  - **Pick its value by the cable.** Two 2.2 kΩ in parallel worked. A single
+    2.2 kΩ was too slow for that cable: half the short pulses never arrived,
+    and the bus check then fails with "adapter echo … i/o timeout".
+  - **Don't go below about 0.8 kΩ.** A sensor can only pull down about 4 mA.
+  - **TXD straight onto the data line** read four sensors cleanly here. It is
+    outside the 1-Wire spec, though: the sensors then have to overpower TXD.
+  - **Power each sensor from its own +V wire.** The adapter cannot supply the
+    extra current parasite power needs, so parasite sensors are converted one
+    at a time and are slower.
+- **1-Wire bus on a finished DS9097-type adapter** (three screw terminals for
+  the sensors). The circuit is inside: wire the sensors to its terminals.
 - **Zigbee stick.** Put it on a short USB extension away from the router's
   antennas. Channel 15 sits between Wi-Fi channels 1 and 6; change
   `zigbee_channel` in `heating.json` *before* the first start if your Wi-Fi
@@ -113,7 +131,7 @@ router ── powered USB hub ─┬─ SONOFF ZBDongle-P (CC2652P, Z-Stack 3.x.
 | Floor return | return pipe coming back from the floor loop | **floor pump protection** (required) |
 | Floor supply | pipe going into the floor loop | display, history |
 | House return | return pipe of the radiator (whole-house) loop | **house first**: the floor waits for it to warm up |
-| Room | main living area, away from radiators | display, history |
+| Room | main living area, away from radiators | **house target**: both pumps pause when it is reached |
 | Outdoor | north wall, shaded | display, history |
 
 A second sensor on the stove flow pipe is the best use of a spare sensor.
@@ -265,12 +283,16 @@ plug.
   - Pairing the plug and identifying its make and model.
   - Setting the plug's state after a power cut (the TRETAKT accepts it).
   - Switching the plug and reading its relay back.
-  - Search and readings over the 1-Wire bus.
+  - Search and readings over the 1-Wire bus: five sensors in a star, 30 of
+    30 rounds clean, wired as in [Hardware](#hardware).
+  - The router's own MIPS build under QEMU, driving the real stick and
+    sensors (2026-11-03). It picked up both again by itself after the USB hub
+    was unplugged, even when the adapter came back under a new name.
 - **Still to prove:**
   - Memory use and behaviour on the router itself (MIPS, 32 MB).
   - A SONOFF BASICZBR3 as the second plug.
-  - Long runs, and the controller recovering after the stick or adapter is
-    unplugged.
+  - A long run on the final wiring. The 12-hour soak test started on
+    2026-11-03 covers this.
 
 The simulators were written from the same reading of the protocols as the
 code. They test the program's logic, not the protocol constants; real
