@@ -175,6 +175,51 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 .period label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
 .period .rm { width: 40px; padding: 0; }
 textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); margin-top: 4px; }
+/* Icons beside button text, drawn as masks so the text can change freely. */
+[data-icon]::before { content: ""; display: inline-block; width: 1.05em; height: 1.05em; margin-right: .4em; vertical-align: -.17em;
+  background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.seg [data-icon]::before { margin-right: .25em; }
+.seg button[data-icon] { white-space: nowrap; padding-left: 2px; padding-right: 2px; }
+[data-icon=power] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v9'/%3E%3Cpath d='M6.3 6.3a8 8 0 1 0 11.4 0'/%3E%3C/svg%3E"); }
+[data-icon=off] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M6.5 17.5l11-11'/%3E%3C/svg%3E"); }
+[data-icon=auto] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16a8 8 0 0 1 16 0'/%3E%3Cpath d='M12 16l4-5'/%3E%3Cpath d='M4 20h16'/%3E%3C/svg%3E"); }
+[data-icon=refresh] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 0 1-14 5.3'/%3E%3Cpath d='M4 12a8 8 0 0 1 14-5.3'/%3E%3Cpath d='M18 3v4h-4'/%3E%3Cpath d='M6 21v-4h4'/%3E%3C/svg%3E"); }
+[data-icon=search] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M20 20l-4.5-4.5'/%3E%3C/svg%3E"); }
+[data-icon=pin] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z'/%3E%3Ccircle cx='12' cy='10' r='2'/%3E%3C/svg%3E"); }
+[data-icon=trash] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16'/%3E%3Cpath d='M6 7l1 13h10l1-13'/%3E%3Cpath d='M9 7V4h6v3'/%3E%3Cpath d='M10 11v6M14 11v6'/%3E%3C/svg%3E"); }
+[data-icon=plus] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+[data-icon=check] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E"); }
+[data-icon=link] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E"); }
+[data-icon=hand] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 12V5a1.5 1.5 0 0 1 3 0v6'/%3E%3Cpath d='M12 10.5a1.5 1.5 0 0 1 3 0V12'/%3E%3Cpath d='M15 11.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7l-2.2-3.4a1.5 1.5 0 0 1 2.5-1.6L9 15'/%3E%3C/svg%3E"); }
+[data-icon=cloud] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z'/%3E%3C/svg%3E"); }
+[data-icon=unlink] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z'/%3E%3Cpath d='M4 4l16 16'/%3E%3C/svg%3E"); }
+[data-icon=external] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6'/%3E%3Cpath d='M20 4l-9 9'/%3E%3Cpath d='M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
+[data-icon=login] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4'/%3E%3Cpath d='M14 16l4-4-4-4'/%3E%3Cpath d='M18 12H8'/%3E%3C/svg%3E"); }
+[data-icon=logout] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4'/%3E%3Cpath d='M10 16l-4-4 4-4'/%3E%3Cpath d='M6 12h10'/%3E%3C/svg%3E"); }
+[data-icon=mail] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 7l9 6 9-6'/%3E%3C/svg%3E"); }
+[data-icon=clock] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E"); }
+[data-icon=flame] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z'/%3E%3C/svg%3E"); }
+/* The heating system: pipes coloured by water temperature, flow while it moves. */
+#sys { display: block; width: 100%; height: auto; max-height: 440px; margin-top: 6px; }
+#sys text { fill: var(--text); font-size: 11px; }
+#sys .lbl { fill: var(--muted); font-size: 10px; }
+#sys .big { font-size: 15px; font-weight: 700; }
+#sys .house { fill: var(--soft); stroke: var(--line); stroke-width: 1.5; }
+#sys .stove { fill: var(--soft); stroke: var(--text); stroke-width: 1.5; }
+#sys .slab { fill: none; stroke: var(--line); stroke-dasharray: 3 3; }
+#sys .pipe, #sys .flow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#sys .pipe { stroke-width: 8; opacity: .3; }
+#sys .flow { stroke-width: 3; stroke-dasharray: 4 8; animation: flow 1s linear infinite; }
+#sys .flow.still { animation-play-state: paused; opacity: .45; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+#sys .rad { stroke: var(--text); stroke-width: 1; }
+#sys .pumpc { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+#sys .pumpc.on { stroke: var(--ok); }
+#sys .rotor { stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; }
+#sys .rotor.on { stroke: var(--ok); animation: spin .9s linear infinite; }
+#sys .flame { fill: var(--accent); transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 1.3s ease-in-out infinite alternate; }
+@keyframes flicker { from { transform: scale(1, .9); } to { transform: scale(.94, 1.06); } }
+@media (prefers-reduced-motion: reduce) { #sys .flow, #sys .rotor.on, #sys .flame { animation: none; } }
 /* Feedback while a change is on its way: a bar under the header, a spinner
    on the button, and a note at the bottom when it takes a while. */
 body.busy header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px;
@@ -231,7 +276,7 @@ body.remote .local-only { display: none !important; }
 
   <section id="finder" class="card finder local-only" hidden>
     <div class="row"><h2 data-i18n="find_title">Find a sensor by touch</h2><span class="spacer"></span>
-      <button id="findReset" data-i18n="find_reset">Start over</button><button id="findDone" class="primary" data-i18n="find_done">Done</button></div>
+      <button data-icon="refresh" id="findReset" data-i18n="find_reset">Start over</button><button data-icon="check" id="findDone" class="primary" data-i18n="find_done">Done</button></div>
     <p class="small muted" data-i18n="find_help"></p>
     <div id="findRows"></div>
     <p class="small muted" id="findCount"></p>
@@ -255,6 +300,36 @@ body.remote .local-only { display: none !important; }
   <button id="more" class="more" aria-expanded="false"></button>
 
   <div id="details" hidden>
+    <section class="card" id="sysCard">
+      <h2 data-i18n="system">Heating system</h2>
+      <svg id="sys" viewBox="0 0 360 232" role="img">
+        <path class="house" d="M200 60 L272 24 L344 60 V214 H200 Z"/>
+        <text id="dgRoom" x="272" y="52" text-anchor="middle"></text>
+        <text id="dgOut" x="14" y="26"></text>
+        <rect class="slab" x="206" y="160" width="132" height="50" rx="4"/>
+        <path id="dMainFlowP" class="pipe" d="M88 96 H330"/><path id="dMainFlowF" class="flow" d="M88 96 H330"/>
+        <path id="dMainRetP" class="pipe" d="M330 96 V132 H88"/><path id="dMainRetF" class="flow" d="M330 96 V132 H88"/>
+        <path id="dFloorFlowP" class="pipe" d="M88 168 H214"/><path id="dFloorFlowF" class="flow" d="M88 168 H214"/>
+        <path id="dCoilP" class="pipe" d="M214 168 H330 V180 H214 V192 H330 V204 H214"/><path id="dCoilF" class="flow" d="M214 168 H330 V180 H214 V192 H330 V204 H214"/>
+        <path id="dFloorRetP" class="pipe" d="M214 204 H88"/><path id="dFloorRetF" class="flow" d="M214 204 H88"/>
+        <g id="dRads"><rect class="rad" x="224" y="74" width="26" height="44" rx="3"/><rect class="rad" x="258" y="74" width="26" height="44" rx="3"/><rect class="rad" x="292" y="74" width="26" height="44" rx="3"/></g>
+        <text id="dgRads" class="lbl" x="271" y="70" text-anchor="middle"></text>
+        <text id="dgFloor" class="lbl" x="272" y="225" text-anchor="middle"></text>
+        <rect class="stove" x="14" y="74" width="74" height="140" rx="8"/>
+        <text id="dgStoveL" class="lbl" x="51" y="92" text-anchor="middle"></text>
+        <text id="dgStove" class="big" x="51" y="113" text-anchor="middle"></text>
+        <path id="dgFlame" class="flame" d="M51 196a14 14 0 0 0 14-14c0-9-7-14-9-23-5 5-7 9-7 14-2-2-5-5-5-7-5 5-7 9-7 16a14 14 0 0 0 14 14z"/>
+        <text id="dgMainL" class="lbl" x="144" y="77" text-anchor="middle"></text>
+        <circle id="dgMainC" class="pumpc" cx="144" cy="96" r="13"/><path id="dgMainR" class="rotor" d="M144 89 V103 M138 92.5 L150 99.5 M150 92.5 L138 99.5"/>
+        <text id="dgMainS" x="144" y="122" text-anchor="middle"></text>
+        <text id="dgHouseRet" class="lbl" x="326" y="146" text-anchor="end"></text>
+        <text id="dgFloorL" class="lbl" x="144" y="150" text-anchor="middle"></text>
+        <circle id="dgFloorC" class="pumpc" cx="144" cy="168" r="13"/><path id="dgFloorR" class="rotor" d="M144 161 V175 M138 164.5 L150 171.5 M150 164.5 L138 171.5"/>
+        <text id="dgFloorS" x="144" y="194" text-anchor="middle"></text>
+        <text id="dgFloorSup" class="lbl" x="218" y="157"></text>
+        <text id="dgFloorRet" class="lbl" x="178" y="219" text-anchor="middle"></text>
+      </svg>
+    </section>
     <div class="top">
       <section class="card">
         <div class="prio">
@@ -294,7 +369,7 @@ body.remote .local-only { display: none !important; }
           <div class="row"><h2 data-i18n="simulation_h">Simulation</h2><span class="spacer"></span><span class="small muted" id="fire"></span></div>
           <div class="small muted" style="margin:4px 0 8px" id="speedTxt"></div>
           <div class="seg" id="speed"><button data-speed="1">1×</button><button data-speed="10">10×</button><button data-speed="30">30×</button><button data-speed="120">120×</button></div>
-          <div class="acts"><button data-sim="wood" data-i18n="add_wood">Add wood</button><button data-sim="overheat" data-i18n="overheat_btn">Overheat 95 °C</button></div>
+          <div class="acts"><button data-icon="flame" data-sim="wood" data-i18n="add_wood">Add wood</button><button data-sim="overheat" data-i18n="overheat_btn">Overheat 95 °C</button></div>
           <div class="faults">
             <label><input type="checkbox" data-fault="sensor:stove"><span data-i18n="f_stove"></span></label>
             <label><input type="checkbox" data-fault="sensor:floor_return"><span data-i18n="f_floor"></span></label>
@@ -316,7 +391,7 @@ body.remote .local-only { display: none !important; }
 
     <details class="card fold">
       <summary><h2 data-i18n="sensors">Sensors</h2><span class="sum" id="sensorsSum"></span></summary>
-      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button id="find" class="local-only" data-i18n="find_btn">Find by touch</button><button id="rescan" data-i18n="search_bus">Search bus</button></div>
+      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button data-icon="hand" id="find" class="local-only" data-i18n="find_btn">Find by touch</button><button data-icon="refresh" id="rescan" data-i18n="search_bus">Search bus</button></div>
       <table>
         <thead><tr><th data-i18n="name">Name</th><th data-i18n="role">Role</th><th data-i18n="adjust">Adjust °C</th><th>°C</th><th data-i18n="status">Status</th><th></th></tr></thead>
         <tbody id="sensors"></tbody>
@@ -325,7 +400,7 @@ body.remote .local-only { display: none !important; }
 
     <details class="card fold">
       <summary><h2 data-i18n="plugs">Zigbee plugs</h2><span class="sum" id="plugsSum"></span></summary>
-      <div class="tools"><span id="zb" class="small muted"></span><span class="spacer"></span><button id="pair" class="primary local-only"></button></div>
+      <div class="tools"><span id="zb" class="small muted"></span><span class="spacer"></span><button data-icon="link" id="pair" class="primary local-only"></button></div>
       <table>
         <thead><tr><th data-i18n="name">Name</th><th data-i18n="device">Device</th><th data-i18n="drives">Drives</th><th data-i18n="status">Status</th><th></th></tr></thead>
         <tbody id="plugs"></tbody>
@@ -338,15 +413,15 @@ body.remote .local-only { display: none !important; }
       <p class="small muted" data-i18n="sch_help"></p>
       <div id="periods"></div>
       <p class="small" id="schedNote" style="color:var(--warn)"></p>
-      <div class="row"><button id="addPeriod" data-i18n="sch_add">Add a switch time</button><span class="spacer"></span>
-        <span id="schedMsg" class="small muted"></span><button id="saveSched" class="primary" data-i18n="sch_save">Save schedule</button></div>
+      <div class="row"><button data-icon="plus" id="addPeriod" data-i18n="sch_add">Add a switch time</button><span class="spacer"></span>
+        <span id="schedMsg" class="small muted"></span><button data-icon="check" id="saveSched" class="primary" data-i18n="sch_save">Save schedule</button></div>
     </details>
 
     <details class="card fold" id="locFold">
       <summary><h2 data-i18n="loc_h">Location and weather</h2><span class="sum" id="locSum"></span></summary>
       <p class="small muted" data-i18n="loc_help"></p>
-      <div class="row"><input id="locQ" type="text" autocomplete="street-address" style="flex:1 1 200px;width:auto"><button id="locFind" data-i18n="loc_find">Find</button></div>
-      <div class="row" style="margin-top:8px"><button id="locHere" data-i18n="loc_here" hidden></button><span class="spacer"></span><button id="locClear" data-i18n="loc_clear" hidden></button></div>
+      <div class="row"><input id="locQ" type="text" autocomplete="street-address" style="flex:1 1 200px;width:auto"><button data-icon="search" id="locFind" data-i18n="loc_find">Find</button></div>
+      <div class="row" style="margin-top:8px"><button data-icon="pin" id="locHere" data-i18n="loc_here" hidden></button><span class="spacer"></span><button data-icon="trash" id="locClear" data-i18n="loc_clear" hidden></button></div>
       <p class="small" id="locCur"></p>
       <div class="picks" id="locPicks"></div>
       <p class="small" id="locMsg"></p>
@@ -355,7 +430,7 @@ body.remote .local-only { display: none !important; }
     <details class="card fold">
       <summary><h2 data-i18n="settings">Settings</h2><span class="sum" data-i18n="settings_sum"></span></summary>
       <form id="settings" class="settings"></form>
-      <div class="row" style="margin-top:14px"><button id="saveSettings" class="primary" data-i18n="save_settings">Save settings</button><span id="settingsMsg" class="small muted"></span></div>
+      <div class="row" style="margin-top:14px"><button data-icon="check" id="saveSettings" class="primary" data-i18n="save_settings">Save settings</button><span id="settingsMsg" class="small muted"></span></div>
     </details>
 
     <details class="card fold">
@@ -370,10 +445,10 @@ body.remote .local-only { display: none !important; }
       <label class="small muted" for="owners" data-i18n="cl_owners"></label>
       <textarea id="owners" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></textarea>
       <div class="row" style="margin-top:10px" id="cloudOff"><span class="spacer"></span><span id="connectMsg" class="small muted"></span>
-        <button id="connect" class="primary" data-i18n="cl_connect">Connect</button></div>
-      <div class="row" style="margin-top:10px" id="cloudOn"><a id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
-        <span id="ownersMsg" class="small muted"></span><button id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
-      <div class="row" style="margin-top:10px" id="cloudOn2"><span class="spacer"></span><button id="disconnect" data-i18n="cl_disconnect">Disconnect</button></div>
+        <button data-icon="cloud" id="connect" class="primary" data-i18n="cl_connect">Connect</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn"><a data-icon="external" id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
+        <span id="ownersMsg" class="small muted"></span><button data-icon="check" id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn2"><span class="spacer"></span><button data-icon="unlink" id="disconnect" data-i18n="cl_disconnect">Disconnect</button></div>
     </details>
   </div>
 </main>
@@ -382,6 +457,7 @@ body.remote .local-only { display: none !important; }
 'use strict';
 const L = {
   en: {
+    system: 'Heating system', radiators: 'Radiators', floor_heat: 'Floor heating', gravity: 'by gravity',
     saving: 'Saving…', rm_sending: 'Sending to the home controller…', loc_cur: 'Current location: {0}', rm_home: 'At home:', rm_home_pc: 'only on the controller itself',
     outside: 'Outside', out_weather: 'weather', out_sensor: 'sensor', r_weather: 'Outside (weather)',
     loc_add: 'Add the address to show the outside temperature', loc_h: 'Location and weather',
@@ -451,6 +527,7 @@ const L = {
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
+    system: 'Šildymo sistema', radiators: 'Radiatoriai', floor_heat: 'Grindų šildymas', gravity: 'savitaka',
     saving: 'Išsaugoma…', rm_sending: 'Siunčiama namų valdikliui…', loc_cur: 'Dabartinė vieta: {0}', rm_home: 'Namuose:', rm_home_pc: 'tik pačiame valdiklyje',
     outside: 'Lauke', out_weather: 'orai', out_sensor: 'jutiklis', r_weather: 'Lauke (orai)',
     loc_add: 'Pridėkite adresą, kad matytumėte lauko temperatūrą', loc_h: 'Vieta ir orai',
@@ -520,6 +597,7 @@ const L = {
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
+    system: 'Система опалення', radiators: 'Радіатори', floor_heat: 'Тепла підлога', gravity: 'самопливом',
     saving: 'Збереження…', rm_sending: 'Надсилання контролеру вдома…', loc_cur: 'Поточне місце: {0}', rm_home: 'Удома:', rm_home_pc: 'лише на самому контролері',
     outside: 'Надворі', out_weather: 'погода', out_sensor: 'датчик', r_weather: 'Надворі (погода)',
     loc_add: 'Додайте адресу, щоб бачити температуру надворі', loc_h: 'Місце і погода',
@@ -699,7 +777,7 @@ function renderHome() {
   $('#homeState').textContent = t(key);
   $('#homeDot').className = 'dot ' + (main.forced ? 'bad' : main.on ? 'ok' : '');
   const sl = ht.source === 'schedule' ? esc(t('sch_until', hm(ht.until), fmt(ht.next)))
-    : ht.source === 'hold' ? esc(t('sch_held', hm(ht.until))) + ` <button id="resume">${esc(t('sch_resume'))}</button>`
+    : ht.source === 'hold' ? esc(t('sch_held', hm(ht.until))) + ` <button id="resume" data-icon="clock">${esc(t('sch_resume'))}</button>`
     : ht.source === 'no_clock' ? esc(t('sch_no_clock')) : '';
   if ($('#sched').dataset.html !== sl) $('#sched').innerHTML = $('#sched').dataset.html = sl;
   const out = s.outdoor != null ? s.outdoor : s.weather ? s.weather.temp : null;
@@ -739,7 +817,7 @@ function renderPump(p) {
     <div class="reason">${esc(p.reason)}</div>
     <div class="plug">${plug}</div>
     <div class="seg">${['auto', 'on', 'off'].map(m =>
-      `<button data-pump="${p.id}" data-mode="${m}" class="${(pendingMode[p.id] ?? p.mode) === m ? 'sel' : ''}${pendingMode[p.id] === m ? ' wait' : ''}">${t('m_' + m)}</button>`).join('')}</div>`;
+      `<button data-pump="${p.id}" data-mode="${m}" data-icon="${{auto: 'auto', on: 'power', off: 'off'}[m]}" class="${(pendingMode[p.id] ?? p.mode) === m ? 'sel' : ''}${pendingMode[p.id] === m ? ' wait' : ''}">${t('m_' + m)}</button>`).join('')}</div>`;
 }
 
 // Lists keep their rows across refreshes so typing in a field is not wiped out.
@@ -761,7 +839,7 @@ function renderSensors(list, roles) {
       <td><input class="name" maxlength="40" placeholder="${t('name_ph')}" aria-label="${t('name')}"><div class="id">${s.id}</div></td>
       <td><select class="role" aria-label="${t('role')}">${roles.map(r => `<option value="${r}">${t('r_' + r)}</option>`).join('')}</select></td>
       <td><input class="offset" type="number" inputmode="decimal" step="0.1" min="-10" max="10" placeholder="${t('adjust_ph')}" aria-label="${t('adjust')}"></td>
-      <td class="temp"></td><td class="small st"></td><td><button class="save" hidden>${t('save')}</button></td></tr>`,
+      <td class="temp"></td><td class="small st"></td><td><button class="save" data-icon="check" hidden>${t('save')}</button></td></tr>`,
     (tr, s, dirty) => {
       tr.querySelector('.temp').textContent = s.age < 0 ? '–' : num(s.temp, 2);
       tr.querySelector('.st').innerHTML = s.ok ? `<span class="dot ok"></span>${ago(s.age)}`
@@ -788,7 +866,7 @@ function renderPlugs(z) {
       <td><select class="role" aria-label="${t('drives')}" ${p.switch ? '' : 'disabled'}>
         <option value="">${t('not_used')}</option><option value="main">${t('pump_main')}</option><option value="floor">${t('pump_floor')}</option></select></td>
       <td class="small st"></td>
-      <td><button class="save" hidden>${t('save')}</button><button class="forget local-only">${t('remove')}</button></td></tr>`,
+      <td><button class="save" data-icon="check" hidden>${t('save')}</button><button class="forget local-only" data-icon="trash">${t('remove')}</button></td></tr>`,
     (tr, p, dirty) => {
       tr.querySelector('.st').innerHTML = (p.online ? `<span class="dot ok"></span>${t('online')}` : `<span class="dot bad"></span>${esc(p.error || t('not_heard'))}`) +
         (p.known ? ' · ' + t('relay', t(p.actual ? 'relay_is_on' : 'relay_is_off')) : '') + (p.lqi ? ' · ' + t('link', p.lqi) : '');
@@ -845,6 +923,54 @@ function stepTarget(key, by) {
     pending = {};
     refresh();
   }, 700);
+}
+
+// Water colour by temperature: blue cold, through cyan and yellow, to red hot.
+function tempColor(v) {
+  if (v == null) return 'var(--muted)';
+  const S = [[15, [37, 99, 235]], [35, [6, 182, 212]], [50, [234, 179, 8]], [65, [249, 115, 22]], [80, [220, 38, 38]]];
+  let i = 1;
+  while (i < S.length - 1 && v > S[i][0]) i++;
+  const [a, b] = [S[i - 1], S[i]], f = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])));
+  return `rgb(${a[1].map((c, k) => Math.round(c + (b[1][k] - c) * f)).join(',')})`;
+}
+function renderDiagram() {
+  const s = state, deg = v => v == null ? '–' : num(v) + ' °C', mean = (a, b) => a == null ? b : b == null ? a : (a + b) / 2;
+  const sensor = role => { const x = (s.sensors || []).find(v => v.role === role && v.ok); return x ? x.temp : null; };
+  const main = s.pumps.find(p => p.id === 'main'), floor = s.pumps.find(p => p.id === 'floor');
+  const stove = s.stove, hret = s.house_return, fret = s.floor_return, fsup = sensor('floor_supply') ?? stove;
+  const out = s.outdoor ?? (s.weather ? s.weather.temp : null);
+  // The main loop moves by gravity while the stove is warm; the floor loop only with its pump.
+  const pipe = (id, v, moving, fast) => {
+    $('#' + id + 'P').style.stroke = $('#' + id + 'F').style.stroke = tempColor(v);
+    $('#' + id + 'F').classList.toggle('still', !moving);
+    $('#' + id + 'F').style.animationDuration = fast ? '.8s' : '3.5s';
+  };
+  const gravity = stove != null && stove > 35;
+  pipe('dMainFlow', stove, main.on || gravity, main.on);
+  pipe('dMainRet', hret ?? stove, main.on || gravity, main.on);
+  pipe('dFloorFlow', fsup, floor.on, true);
+  pipe('dCoil', mean(fsup, fret), floor.on, true);
+  pipe('dFloorRet', fret, floor.on, true);
+  document.querySelectorAll('#dRads rect').forEach(r => { r.style.fill = tempColor(mean(stove, hret)); r.style.fillOpacity = .45; });
+  $('#dgRoom').textContent = t('house') + ' ' + deg(s.room);
+  $('#dgOut').textContent = out == null ? '' : t('outside') + ' ' + deg(out);
+  $('#dgRads').textContent = t('radiators');
+  $('#dgFloor').textContent = t('floor_heat');
+  $('#dgStoveL').textContent = t('stove');
+  $('#dgStove').textContent = deg(stove);
+  $('#dgFlame').style.display = stove != null && stove >= 45 ? '' : 'none';
+  for (const [k, p] of [['Main', main], ['Floor', floor]]) {
+    $('#dg' + k + 'L').textContent = t('pump_' + p.id);
+    $('#dg' + k + 'C').classList.toggle('on', p.on && !p.hold);
+    $('#dg' + k + 'R').classList.toggle('on', p.on && !p.hold);
+    $('#dg' + k + 'S').textContent = (p.hold ? t('waiting') : p.on ? t('on') : k === 'Main' && gravity ? t('gravity') : t('off')) + ' · ' + t('m_' + p.mode);
+    $('#dg' + k + 'S').style.fill = p.forced ? 'var(--bad)' : p.on ? 'var(--ok)' : 'var(--muted)';
+  }
+  $('#dgHouseRet').textContent = hret == null ? '' : deg(hret);
+  $('#dgFloorSup').textContent = sensor('floor_supply') == null ? '' : deg(fsup);
+  $('#dgFloorRet').textContent = fret == null ? '' : deg(fret);
+  $('#sys').setAttribute('aria-label', t('system'));
 }
 
 let sched = null, schedDirty = false, ownersDirty = false, pendingMode = {};
@@ -965,6 +1091,7 @@ function render() {
   renderHome();
   if ($('#details').hidden) return; // the rest is drawn when it is opened
   renderOverview();
+  renderDiagram();
   renderSim(s.sim);
   s.pumps.forEach(renderPump);
   renderSensors(s.sensors || [], s.roles);
@@ -1116,7 +1243,7 @@ document.addEventListener('click', async e => {
         return ($('#locMsg').textContent = t('loc_failed', err.message));
       }
       $('#locMsg').textContent = picks.length ? t('loc_pick') : t('loc_nothing');
-      $('#locPicks').innerHTML = picks.map((p, i) => `<button data-pick="${i}">${esc(p.full)}</button>`).join('');
+      $('#locPicks').innerHTML = picks.map((p, i) => `<button data-pick="${i}" data-icon="pin">${esc(p.full)}</button>`).join('');
       return;
     } else if (b.dataset.pick) {
       await saveLocation(picks[+b.dataset.pick]);

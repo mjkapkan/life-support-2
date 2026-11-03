@@ -27,11 +27,11 @@
   card.id = 'remoteCard';
   card.innerHTML = `<div id="rmOut">
       <h2 data-i18n="rm_signin"></h2>
-      <div class="row" style="margin-top:12px"><button id="rmGoogle" class="primary" data-i18n="rm_google"></button></div>
-      <div class="row" style="margin-top:10px"><input id="rmEmail" type="email" autocomplete="email" placeholder="name@example.com"><button id="rmLink" data-i18n="rm_link"></button></div>
+      <div class="row" style="margin-top:12px"><button id="rmGoogle" class="primary" data-icon="login" data-i18n="rm_google"></button></div>
+      <div class="row" style="margin-top:10px"><input id="rmEmail" type="email" autocomplete="email" placeholder="name@example.com"><button id="rmLink" data-icon="mail" data-i18n="rm_link"></button></div>
       <p class="small" id="rmMsg"></p>
     </div>
-    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><select id="rmHouse" hidden style="width:auto"></select><span id="rmLocal" class="muted"></span><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-i18n="rm_out"></button></div>`;
+    <div id="rmIn" class="row small" hidden><span id="rmWho" class="muted"></span><select id="rmHouse" hidden style="width:auto"></select><span id="rmLocal" class="muted"></span><span class="spacer"></span><span id="rmAge" class="muted"></span><button id="rmSignOut" data-icon="logout" data-i18n="rm_out"></button></div>`;
   document.querySelector('main').prepend(card);
   const tr = (k, ...a) => (typeof t === 'function' ? t(k, ...a) : k);
 
