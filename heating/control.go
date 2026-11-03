@@ -12,6 +12,7 @@ type Decision struct {
 	Why    Msg    `json:"-"`
 	Reason string `json:"reason"` // Why, written out in the page's language
 	Since  int64  `json:"since"`  // when On last changed (unix seconds)
+	byHand bool   // a manual mode decided it
 }
 
 // Inputs are one control step's view of the world. A temperature is only
@@ -34,6 +35,10 @@ type pumpState struct {
 	on, decided bool
 	since       time.Time
 	stopped     time.Time // when it last went from running to stopped; zero if it never ran
+	// byHand: the last start or stop was a manual mode's. The minimum run and
+	// rest times keep the automatic rules from flapping a pump; they do not
+	// hold back the automatic rules taking over from a person's switching.
+	byHand bool
 }
 
 func (p *pumpState) apply(d Decision, now time.Time) Decision {
@@ -42,7 +47,7 @@ func (p *pumpState) apply(d Decision, now time.Time) Decision {
 			if p.on && !d.On {
 				p.stopped = now
 			}
-			p.on, p.since = d.On, now
+			p.on, p.since, p.byHand = d.On, now, d.byHand
 		}
 		p.decided = true
 	}
@@ -131,6 +136,8 @@ func off(key string, a ...any) Decision { return Decision{Why: M(key, a...)} }
 
 func forced(d Decision) Decision { d.Forced = true; return d }
 
+func byHand(d Decision) Decision { d.byHand = true; return d }
+
 // overheatMargin is how far below the overheat limit the stove must cool
 // before the override lets go, so it does not toggle at the limit.
 const overheatMargin = 5
@@ -147,9 +154,9 @@ func (c *Controller) decideMain(in Inputs, s Settings, grace bool) Decision {
 	case c.overheated:
 		return forced(on("c.overheat", deg(in.Stove), s.Overheat, s.Overheat-overheatMargin))
 	case in.MainMode == modeOn:
-		return on("c.manual_on")
+		return byHand(on("c.manual_on"))
 	case in.MainMode == modeOff:
-		return off("c.manual_off")
+		return byHand(off("c.manual_off"))
 	}
 	if c.main.decided && c.main.on {
 		var stop Msg
@@ -161,7 +168,7 @@ func (c *Controller) decideMain(in Inputs, s Settings, grace bool) Decision {
 		default:
 			return on("c.stove_running", deg(in.Stove), s.MainOff)
 		}
-		if ran := in.Now.Sub(c.main.since); ran < minRun {
+		if ran := in.Now.Sub(c.main.since); ran < minRun && !c.main.byHand {
 			return on("c.min_run", stop, dur(minRun-ran))
 		}
 		return Decision{Why: stop}
@@ -187,11 +194,11 @@ func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
 	hot := in.FloorRetOK && in.FloorReturn > s.FloorTarget
 	switch {
 	case in.FloorMode == modeOff:
-		return off("c.manual_off")
+		return byHand(off("c.manual_off"))
 	case in.FloorMode == modeOn && hot:
 		return forced(off("c.manual_on_hot", deg(in.FloorReturn), s.FloorTarget))
 	case in.FloorMode == modeOn:
-		return on("c.manual_on")
+		return byHand(on("c.manual_on"))
 	case (!in.StoveOK || !in.FloorRetOK) && grace:
 		return Decision{Hold: true, Why: M("c.wait_first")}
 	case !in.StoveOK:
@@ -211,7 +218,7 @@ func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
 		default:
 			return on("c.floor_running", deg(in.Stove), deg(in.FloorReturn))
 		}
-		if ran := in.Now.Sub(c.floor.since); ran < minRun {
+		if ran := in.Now.Sub(c.floor.since); ran < minRun && !c.floor.byHand {
 			return on("c.min_run", stop, dur(minRun-ran))
 		}
 		return Decision{Why: stop}
@@ -236,7 +243,7 @@ func (c *Controller) decideFloor(in Inputs, s Settings, grace bool) Decision {
 		return off("c.not_steady", s.MainOff, pct(st.Fraction), s.StableWindowMin, pct(s.StableFraction))
 	case houseFirst && in.HouseRetOK && in.HouseReturn < s.HouseReturnReady:
 		return off("c.house_first", deg(in.HouseReturn), s.HouseReturnReady)
-	case !c.floor.stopped.IsZero() && rested < minRest:
+	case !c.floor.stopped.IsZero() && !c.floor.byHand && rested < minRest:
 		return off("c.min_rest", dur(minRest-rested))
 	case houseFirst && in.HouseRetOK:
 		return on("c.house_ready", deg(in.HouseReturn), s.HouseReturnReady)

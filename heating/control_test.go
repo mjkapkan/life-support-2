@@ -280,3 +280,44 @@ func TestPrioritySettingsValidate(t *testing.T) {
 		}
 	}
 }
+
+// Seen on the bench: main pump switched On by hand, then back to Auto with a
+// cold stove. The plug stayed on for the 3-minute minimum run.
+func TestAutoTakesOverFromManualAtOnce(t *testing.T) {
+	r := newRig(t)
+	r.temps(21, 21)
+	r.run(2 * time.Minute)
+	r.want(false, false, "cold stove")
+
+	r.in.MainMode, r.in.FloorMode = modeOn, modeOn
+	r.run(10 * time.Second)
+	r.want(true, true, "both switched on by hand")
+	r.in.MainMode, r.in.FloorMode = modeAuto, modeAuto
+	r.run(5 * time.Second)
+	r.want(false, false, "back to auto: the stove is cold, so off at once, not after the minimum run")
+
+	// And a pump stopped by hand starts in auto without waiting out the minimum rest.
+	r.temps(75, 30)
+	r.run(20 * time.Minute) // a steady fire
+	r.want(true, true, "steady fire")
+	r.in.FloorMode = modeOff
+	r.run(10 * time.Second)
+	r.in.FloorMode = modeAuto
+	r.run(5 * time.Second)
+	r.want(true, true, "floor stopped by hand, back to auto with everything ready: on at once")
+}
+
+func TestAutoStartedRunsStillKeepTheirMinimum(t *testing.T) {
+	r := newRig(t)
+	r.temps(75, 30)
+	r.run(time.Minute)
+	r.want(true, false, "auto started the main pump")
+	r.in.MainMode = modeOn // a person confirms it
+	r.run(5 * time.Second)
+	r.in.MainMode = modeAuto
+	r.temps(60, 30)
+	r.run(5 * time.Second)
+	if !r.m.On {
+		t.Fatal("the run auto started keeps its minimum run time, whatever the mode did since")
+	}
+}
