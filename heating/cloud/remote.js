@@ -6,9 +6,9 @@
 // it uses the page's t(), ago() and lang once that script has run.
 (function () {
   'use strict';
-  const cfg = {...window.firebaseConfig};
-  if (/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) cfg.authDomain = location.hostname; // same-site sign-in
-  firebase.initializeApp(cfg);
+  // Sign-in stays on the project's firebaseapp.com domain, the one Google's
+  // OAuth client accepts; the popup works across the two domains.
+  firebase.initializeApp(window.firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
   const $ = id => document.getElementById(id);
   // What the router accepts from here (remotePaths in cloud.go, and the simulator's controls).
