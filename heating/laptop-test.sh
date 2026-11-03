@@ -1,7 +1,8 @@
 #!/bin/sh
 # Test the real hardware on a Linux PC before it goes to the router: the USB
 # hub, the 1-Wire adapter with its sensors and the Zigbee stick, wired exactly
-# as they will be on the router.
+# as they will be on the router. Every step runs the router's own build under
+# emulation (router-run.sh), on one core like the router.
 #
 #   ./laptop-test.sh
 #   SENSORS=6 ONEWIRE_PORT=/dev/serial/by-id/... ./laptop-test.sh
@@ -11,18 +12,17 @@
 # say): the controller will not guess between them.
 set -e
 cd "$(dirname "$0")"
-go build -o heating-laptop .
 
 echo "== USB serial ports"
-./heating-laptop -list-ports || true
+./router-run.sh -list-ports || true
 
 echo
 echo "== 1-Wire bus (30 rounds, about a minute)"
-./heating-laptop -check-bus -port "${ONEWIRE_PORT:-auto}" -expect "${SENSORS:-0}" || true
+./router-run.sh -check-bus -port "${ONEWIRE_PORT:-auto}" -expect "${SENSORS:-0}" || true
 
 echo
 echo "== Zigbee stick (read only)"
-./heating-laptop -check-stick -port "${ZIGBEE_PORT:-auto}" || true
+./router-run.sh -check-stick -port "${ZIGBEE_PORT:-auto}" || true
 
 if [ ! -f laptop.json ]; then
 	printf '{\n  "listen": "127.0.0.1:8080",\n  "onewire_port": "%s",\n  "zigbee_port": "%s"\n}\n' \
@@ -39,4 +39,4 @@ y | Y) ;;
 *) exit 0 ;;
 esac
 echo "Open http://localhost:8080 . Ctrl+C stops it; the plugs keep their state."
-exec ./heating-laptop -config laptop.json -data laptop-data
+exec ./router-run.sh -config laptop.json -data laptop-data

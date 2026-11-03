@@ -2,8 +2,8 @@
 would, samples what a leak or a clog would show up in, and reports the trend.
 
 Started by router-emulator.sh, which runs the router's own MIPS build under
-QEMU against the real USB hardware. Stop it with Ctrl+C (or SIGINT/SIGTERM);
-it then stops the controller and prints and saves a report.
+QEMU (router-run.sh) against the real USB hardware. Stop it with Ctrl+C (or
+SIGINT/SIGTERM); it then stops the controller and prints and saves a report.
 """
 
 import argparse
@@ -17,8 +17,7 @@ import time
 import urllib.request
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--qemu", default="")
-ap.add_argument("--binary", required=True)
+ap.add_argument("--run", required=True, help="the controller command, e.g. ./router-run.sh or ./heating")
 ap.add_argument("--config", required=True)
 ap.add_argument("--data", required=True)
 ap.add_argument("--port", type=int, default=8080)
@@ -33,13 +32,10 @@ csv_path = os.path.join(outdir, "soak-%s.csv" % stamp)
 log_path = os.path.join(outdir, "soak-%s.log" % stamp)
 report_path = os.path.join(outdir, "soak-%s-report.txt" % stamp)
 
-cmd = ([args.qemu] if args.qemu else []) + [args.binary, "-config", args.config, "-data", args.data,
-                                            "-listen", "127.0.0.1:%d" % args.port]
-if subprocess.run(["sh", "-c", "command -v taskset"], capture_output=True).returncode == 0:
-    cmd = ["taskset", "-c", "0"] + cmd  # one core, like the router
-env = dict(os.environ, GOMAXPROCS="1")
+cmd = args.run.split() + ["-config", args.config, "-data", args.data, "-listen", "127.0.0.1:%d" % args.port]
 log = open(log_path, "a")
-child = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)
+# router-run.sh ends by exec-ing QEMU, so the child's pid is the controller's.
+child = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
 
 stop = False
 def on_signal(*_):
@@ -81,7 +77,7 @@ def du(path):
     return total
 
 
-for _ in range(120):  # the emulated build takes a few seconds to come up
+for _ in range(180):  # building and starting the emulated build takes a while
     if child.poll() is not None or stop:
         break
     try:

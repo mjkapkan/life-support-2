@@ -142,7 +142,13 @@ fail-safe.
 
 Wire the hub, the 1-Wire adapter with its sensors and the Zigbee stick
 exactly as they will go on the router, plug the hub into a Linux PC (your user
-must be in the `dialout` group), and run:
+must be in the `dialout` group), and run the test below. Every step runs the
+router's own build (linux/mips, from `build.sh`) under QEMU user-mode
+emulation, through `router-run.sh`, on one core like the router. The first
+time, it fetches `qemu-mips-static` from Ubuntu's `qemu-user-static` package;
+this needs no root. The emulation does not reproduce the router's slower CPU,
+its total RAM or OpenWrt's USB drivers. The Go memory limit from the config
+still applies.
 
 ```sh
 SENSORS=6 ./laptop-test.sh
@@ -168,17 +174,15 @@ the ports set back to `auto`. It carries the Zigbee network key, the paired
 plugs and the sensor names, so nothing has to be paired again. The stick
 keeps the network itself.
 
-The checks can also be run one at a time: `heating -list-ports`,
-`heating -check-bus [-port …] [-expect 6] [-rounds 30]`,
-`heating -check-stick [-port …]`.
+The checks can also be run one at a time: `./router-run.sh -list-ports`,
+`./router-run.sh -check-bus [-port …] [-expect 6] [-rounds 30]`,
+`./router-run.sh -check-stick [-port …]`.
 
 ### Long run with the router's own build
 
-`soak/router-emulator.sh` runs the router's actual binary (linux/mips, built
-by `build.sh`) on the PC under QEMU user-mode emulation, against the same
-real USB hardware. It runs on one core, with the router's 16 MB Go memory
-limit. The first time, it fetches `qemu-mips-static` from Ubuntu's
-`qemu-user-static` package; this needs no root.
+`soak/router-emulator.sh` runs the controller through `router-run.sh`, like
+the steps above, against the same real USB hardware, with `laptop.json`'s
+16 MB Go memory limit.
 
 `soak/soak.py` uses the controller like an open web page while it runs. Every
 30 s it records memory, goroutines, open files and data size to
