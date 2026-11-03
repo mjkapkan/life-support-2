@@ -609,6 +609,9 @@ func (a *App) setLocation(l Location) error {
 // connectCloud joins the remote page from the page at home. Like the owners
 // list, it is not among the remote paths.
 func (a *App) connectCloud(req struct{ Owners []string }) error {
+	if testVersion {
+		return errMsg("v.test_version")
+	}
 	if a.store.Get().Cloud.House != "" {
 		return errMsg("v.cloud_joined")
 	}

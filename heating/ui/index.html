@@ -235,6 +235,7 @@ button.wait::after { content: ""; display: inline-block; width: .75em; height: .
 @media (prefers-reduced-motion: reduce) { body.busy header::after, button.wait::after { animation-duration: 3s; } }
 /* The remote page (see cloud/) hides what needs someone at home. */
 body.remote .local-only { display: none !important; }
+body.demo #cloudFold { display: none !important; } /* the test version (demo/shim.js) does not connect */
 @media (max-width: 420px) { #clock { display: none; } }
 @media (min-width: 760px) {
   main { padding: 16px; gap: 16px; }

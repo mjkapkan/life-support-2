@@ -16,6 +16,7 @@ import (
 // heatingFetch(method, url, body) for its API requests (see demo/shim.js), and
 // the simulator stands in for the stove, the sensors and the plugs.
 func main() {
+	testVersion = true
 	a, err := newApp("", "", true, 30)
 	if err != nil {
 		panic(err)

@@ -119,6 +119,7 @@ func asMsg(err error) Msg {
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"v.test_version":         "the test version cannot connect to the remote page",
 		"v.trend":                "the trend arrows must look back 2 to 120 minutes",
 		"cloud.no_certs":         "the router has no root certificates for secure connections: install the ca-bundle package",
 		"cloud.history_err":      "history upload failing: {0}",
@@ -282,6 +283,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"v.test_version":         "bandomoji versija negali prisijungti prie nuotolinio puslapio",
 		"v.trend":                "krypties rodyklės turi žiūrėti atgal nuo 2 iki 120 minučių",
 		"cloud.no_certs":         "maršrutizatoriuje nėra šakninių sertifikatų saugiems ryšiams: įdiekite paketą ca-bundle",
 		"cloud.history_err":      "nepavyksta įkelti istorijos: {0}",
@@ -440,6 +442,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"v.test_version":         "тестова версія не може під'єднатися до віддаленої сторінки",
 		"v.trend":                "стрілки тенденції мають охоплювати від 2 до 120 хвилин",
 		"cloud.no_certs":         "на маршрутизаторі немає кореневих сертифікатів для захищених з'єднань: встановіть пакет ca-bundle",
 		"cloud.history_err":      "не вдається завантажити історію: {0}",

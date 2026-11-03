@@ -37,6 +37,7 @@
 
   // The page carries the notice in its three languages; show it here only.
   document.addEventListener('DOMContentLoaded', () => {
+    document.body.classList.add('demo');
     const note = document.getElementById('demoNote');
     if (note) note.hidden = false;
   });

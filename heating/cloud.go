@@ -73,6 +73,10 @@ var cloudProject, cloudAPIKey = func() (string, string) {
 
 var newFirestore = firestore.New // tests point it at a fake
 
+// testVersion is the browser build (wasm.go): a simulator anyone can open,
+// which must not create houses in the real project.
+var testVersion = false
+
 type Cloud struct {
 	a          *App
 	fs         *firestore.Client
