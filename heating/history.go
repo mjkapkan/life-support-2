@@ -210,6 +210,45 @@ func (h *History) Column(ids []string, since time.Time, fn func(t time.Time, max
 	})
 }
 
+// Trend is how much a series changed over the last window, from a
+// straight-line fit through the minute rows: the highest of the given ids,
+// or their average. It needs three rows.
+func (h *History) Trend(ids []string, average bool, window time.Duration) (float64, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var n, sx, sy, sxx, sxy float64
+	since := now().Add(-window).Unix()
+	h.each(since, func(r row) {
+		v, k := 0.0, 0
+		for _, id := range ids {
+			i, ok := h.col[id]
+			if !ok || i >= len(r.v) || math.IsNaN(float64(r.v[i])) {
+				continue
+			}
+			x := float64(r.v[i])
+			if average {
+				v += x
+			} else if k == 0 || x > v {
+				v = x
+			}
+			k++
+		}
+		if k == 0 {
+			return
+		}
+		if average {
+			v /= float64(k)
+		}
+		x := float64(r.t - since) // seconds into the window: unix times squared lose precision
+		n, sx, sy, sxx, sxy = n+1, sx+x, sy+v, sxx+x*x, sxy+x*v
+	})
+	den := n*sxx - sx*sx
+	if n < 3 || den == 0 {
+		return 0, false
+	}
+	return (n*sxy - sx*sy) / den * window.Seconds(), true
+}
+
 // WriteJSON writes {"ids":[...],"rows":[[t,v,...],...]} for the chart,
 // averaging into at most maxPoints rows; missing values are null.
 func (h *History) WriteJSON(w io.Writer, since time.Time, maxPoints int) error {

@@ -57,6 +57,7 @@ type Settings struct {
 	Priority         string  `json:"priority"`           // prioHouse, prioFloor or prioBoth
 	HouseReturnReady float64 `json:"house_return_ready"` // house first: the floor waits for the house return to reach this
 	FloorReturnReady float64 `json:"floor_return_ready"` // floor first: the house waits for the floor return to reach this
+	TrendMin         int     `json:"trend_min"`          // the page's warming/cooling arrows look back this long (minutes)
 }
 
 func defaultSettings() Settings {
@@ -67,6 +68,7 @@ func defaultSettings() Settings {
 		RoomTarget: 22, RoomBand: 0.5,
 		MinRunSec: 180, MinRestSec: 180, SensorTimeoutSec: 60, ReadIntervalSec: 5,
 		Priority: prioHouse, HouseReturnReady: 50, FloorReturnReady: 35,
+		TrendMin: 10,
 	}
 }
 
@@ -96,6 +98,8 @@ func (s Settings) validate() error {
 		return errMsg("v.house_ready")
 	case s.FloorReturnReady < 15 || s.FloorReturnReady >= s.FloorTarget:
 		return errMsg("v.floor_ready")
+	case s.TrendMin < 2 || s.TrendMin > 120:
+		return errMsg("v.trend")
 	}
 	return nil
 }

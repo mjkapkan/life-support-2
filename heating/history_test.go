@@ -71,3 +71,35 @@ func TestHistoryRingDiskAndOrder(t *testing.T) {
 		t.Fatalf("reloaded %v", got)
 	}
 }
+
+func TestTrend(t *testing.T) {
+	h, err := openHistory("", 14, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := now().Add(-12 * time.Minute)
+	for i := 0; i <= 12; i++ { // A warms 0.5 °C a minute, B cools 0.1, C wobbles around 20
+		h.Record(base.Add(time.Duration(i)*time.Minute), map[string]float64{
+			"A": 40 + 0.5*float64(i), "B": 21 - 0.1*float64(i), "C": 20 + 0.05*float64(i%2)})
+	}
+	for _, tc := range []struct {
+		ids  []string
+		avg  bool
+		want float64
+	}{
+		{[]string{"A"}, false, 5},      // +0.5 a minute over 10 minutes
+		{[]string{"B"}, false, -1},     // -0.1 a minute
+		{[]string{"A", "B"}, false, 5}, // the highest: A
+		{[]string{"A", "B"}, true, 2},  // the average: (0.5-0.1)/2 a minute
+	} {
+		if d, ok := h.Trend(tc.ids, tc.avg, 10*time.Minute); !ok || math.Abs(d-tc.want) > 0.01 {
+			t.Errorf("%v avg=%v: %.3f %v, want %.2f", tc.ids, tc.avg, d, ok, tc.want)
+		}
+	}
+	if d, _ := h.Trend([]string{"C"}, false, 10*time.Minute); math.Abs(d) > 0.2 {
+		t.Errorf("a wobble is no trend: %.3f", d)
+	}
+	if _, ok := h.Trend([]string{"nope"}, false, 10*time.Minute); ok {
+		t.Error("no data should give no trend")
+	}
+}

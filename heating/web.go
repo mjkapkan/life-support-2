@@ -131,15 +131,16 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 			Temp float64 `json:"temp"`
 			At   int64   `json:"at"`
 		} `json:"weather"` // the outside temperature for the location, if fetched lately
-		Location  *Location    `json:"location"`
-		Local     []string     `json:"local"` // where this page opens on the home network
-		FloorRet  *float64     `json:"floor_return"`
-		HouseRet  *float64     `json:"house_return"`
-		Stability Stability    `json:"stability"`
-		Pumps     []pumpView   `json:"pumps"`
-		Sensors   []sensorView `json:"sensors"`
-		Roles     []string     `json:"roles"`
-		Identify  int          `json:"identify"` // seconds of fast reading left
+		Location  *Location          `json:"location"`
+		Local     []string           `json:"local"`  // where this page opens on the home network
+		Trends    map[string]float64 `json:"trends"` // °C change over the last trend_min minutes, by role
+		FloorRet  *float64           `json:"floor_return"`
+		HouseRet  *float64           `json:"house_return"`
+		Stability Stability          `json:"stability"`
+		Pumps     []pumpView         `json:"pumps"`
+		Sensors   []sensorView       `json:"sensors"`
+		Roles     []string           `json:"roles"`
+		Identify  int                `json:"identify"` // seconds of fast reading left
 		Bus       struct {
 			Port      string `json:"port"`
 			Error     string `json:"error"`
@@ -190,6 +191,18 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 		v.Events = append(v.Events, eventView{e.T, e.Msg.In(lang)})
 	}
 	v.Location, v.Local = cfg.Location, localURLs(a.listen)
+	v.Trends = map[string]float64{}
+	for _, role := range []string{roleStove, roleRoom, roleHouseReturn, roleFloorReturn} {
+		var ids []string
+		for _, sc := range cfg.Sensors {
+			if sc.Role == role {
+				ids = append(ids, sc.ID)
+			}
+		}
+		if d, ok := a.hist.Trend(ids, role == roleRoom, time.Duration(cfg.Control.TrendMin)*time.Minute); ok {
+			v.Trends[role] = math.Round(d*100) / 100
+		}
+	}
 	if temp, at, ok := a.weather.Now(); ok {
 		v.Weather = &struct {
 			Temp float64 `json:"temp"`

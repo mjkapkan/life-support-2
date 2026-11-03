@@ -119,6 +119,7 @@ func asMsg(err error) Msg {
 
 var catalog = map[string]map[string]string{
 	"en": {
+		"v.trend":                "the trend arrows must look back 2 to 120 minutes",
 		"cloud.no_certs":         "the router has no root certificates for secure connections: install the ca-bundle package",
 		"cloud.history_err":      "history upload failing: {0}",
 		"v.location":             "the location must be a latitude of -90 to 90 and a longitude of -180 to 180",
@@ -281,6 +282,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "the Zigbee stick is not ready",
 	},
 	"lt": {
+		"v.trend":                "krypties rodyklės turi žiūrėti atgal nuo 2 iki 120 minučių",
 		"cloud.no_certs":         "maršrutizatoriuje nėra šakninių sertifikatų saugiems ryšiams: įdiekite paketą ca-bundle",
 		"cloud.history_err":      "nepavyksta įkelti istorijos: {0}",
 		"v.location":             "vietos platuma turi būti nuo -90 iki 90, o ilguma nuo -180 iki 180",
@@ -438,6 +440,7 @@ var catalog = map[string]map[string]string{
 		"v.zb_not_ready":         "Zigbee adapteris dar nepasiruošęs",
 	},
 	"uk": {
+		"v.trend":                "стрілки тенденції мають охоплювати від 2 до 120 хвилин",
 		"cloud.no_certs":         "на маршрутизаторі немає кореневих сертифікатів для захищених з'єднань: встановіть пакет ca-bundle",
 		"cloud.history_err":      "не вдається завантажити історію: {0}",
 		"v.location":             "широта місця має бути від -90 до 90, а довгота від -180 до 180",

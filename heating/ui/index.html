@@ -180,9 +180,6 @@ textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; paddin
   background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 .seg [data-icon]::before { margin-right: .25em; }
 .seg button[data-icon] { white-space: nowrap; padding-left: 2px; padding-right: 2px; }
-[data-icon=power] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v9'/%3E%3Cpath d='M6.3 6.3a8 8 0 1 0 11.4 0'/%3E%3C/svg%3E"); }
-[data-icon=off] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M6.5 17.5l11-11'/%3E%3C/svg%3E"); }
-[data-icon=auto] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16a8 8 0 0 1 16 0'/%3E%3Cpath d='M12 16l4-5'/%3E%3Cpath d='M4 20h16'/%3E%3C/svg%3E"); }
 [data-icon=refresh] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 0 1-14 5.3'/%3E%3Cpath d='M4 12a8 8 0 0 1 14-5.3'/%3E%3Cpath d='M18 3v4h-4'/%3E%3Cpath d='M6 21v-4h4'/%3E%3C/svg%3E"); }
 [data-icon=search] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M20 20l-4.5-4.5'/%3E%3C/svg%3E"); }
 [data-icon=pin] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z'/%3E%3Ccircle cx='12' cy='10' r='2'/%3E%3C/svg%3E"); }
@@ -199,6 +196,10 @@ textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; paddin
 [data-icon=mail] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 7l9 6 9-6'/%3E%3C/svg%3E"); }
 [data-icon=clock] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E"); }
 [data-icon=flame] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z'/%3E%3C/svg%3E"); }
+.tr { font-weight: 700; margin-left: .15em; }
+.tr.up, #sys .up { color: var(--c-stove); fill: var(--c-stove); }
+.tr.down, #sys .down { color: var(--c-outdoor); fill: var(--c-outdoor); }
+.home .hero .tr { font-size: .45em; vertical-align: .55em; }
 /* The heating system: pipes coloured by water temperature, flow while it moves. */
 #sys { display: block; width: 100%; height: auto; max-height: 440px; margin-top: 6px; }
 #sys text { fill: var(--text); font-size: 11px; }
@@ -457,6 +458,7 @@ body.remote .local-only { display: none !important; }
 'use strict';
 const L = {
   en: {
+    trend_min: 'Warming/cooling arrows look back (min)',
     system: 'Heating system', radiators: 'Radiators', floor_heat: 'Floor heating', gravity: 'by gravity',
     saving: 'Saving…', rm_sending: 'Sending to the home controller…', loc_cur: 'Current location: {0}', rm_home: 'At home:', rm_home_pc: 'only on the controller itself',
     outside: 'Outside', out_weather: 'weather', out_sensor: 'sensor', r_weather: 'Outside (weather)',
@@ -491,7 +493,6 @@ const L = {
     above_target: 'above target', target_val: 'target {0} °C', no_sensor: 'no sensor',
     rules: 'Both pumps pause when the house reaches {0} °C and resume at {1} °C. The floor pump stops above {2} °C return and restarts at {3} °C. At {4} °C the main pump runs regardless.',
     pump_main: 'Main pump', pump_floor: 'Floor pump', on: 'ON', off: 'OFF', waiting: 'waiting', for: 'for {0}', min: '{0} min', hours: '{0} h', safety: 'safety',
-    m_auto: 'Auto', m_on: 'On', m_off: 'Off',
     no_plug: 'no plug assigned', plug_silent: 'plug not answering', relay_on: 'plug relay on', relay_off: 'plug relay off', plug_online: 'plug online',
     simulation_h: 'Simulation', sim_text: 'Stove, sensors and plugs are simulated.', sim_real: 'Time runs at real speed.', sim_fast: 'Time runs {0}× faster.',
     fire: 'fire {0} kW', fire_out: 'fire out', add_wood: 'Add wood', overheat_btn: 'Overheat 95 °C',
@@ -527,6 +528,7 @@ const L = {
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
+    trend_min: 'Šilimo / vėsimo rodyklės žiūri atgal (min.)',
     system: 'Šildymo sistema', radiators: 'Radiatoriai', floor_heat: 'Grindų šildymas', gravity: 'savitaka',
     saving: 'Išsaugoma…', rm_sending: 'Siunčiama namų valdikliui…', loc_cur: 'Dabartinė vieta: {0}', rm_home: 'Namuose:', rm_home_pc: 'tik pačiame valdiklyje',
     outside: 'Lauke', out_weather: 'orai', out_sensor: 'jutiklis', r_weather: 'Lauke (orai)',
@@ -561,7 +563,6 @@ const L = {
     above_target: 'virš normos', target_val: 'norima {0} °C', no_sensor: 'nėra jutiklio',
     rules: 'Abu siurbliai sustoja, kai namuose pasiekiama {0} °C, ir vėl įsijungia nukritus iki {1} °C. Grindų siurblys sustoja, kai grįžtamasis vanduo viršija {2} °C, ir vėl įsijungia nukritus iki {3} °C. Pasiekus {4} °C pagrindinis siurblys veikia bet kuriuo atveju.',
     pump_main: 'Pagrindinis siurblys', pump_floor: 'Grindų siurblys', on: 'VEIKIA', off: 'STOVI', waiting: 'laukia', for: 'jau {0}', min: '{0} min.', hours: '{0} val.', safety: 'saugumas',
-    m_auto: 'Auto', m_on: 'Įj.', m_off: 'Išj.',
     no_plug: 'nepriskirtas kištukas', plug_silent: 'kištukas neatsako', relay_on: 'kištuko relė įjungta', relay_off: 'kištuko relė išjungta', plug_online: 'kištukas pasiekiamas',
     simulation_h: 'Simuliacija', sim_text: 'Katilas, jutikliai ir kištukai simuliuojami.', sim_real: 'Laikas bėga realiu greičiu.', sim_fast: 'Laikas bėga {0}× greičiau.',
     fire: 'ugnis {0} kW', fire_out: 'ugnis užgesusi', add_wood: 'Įmesti malkų', overheat_btn: 'Perkaitinti iki 95 °C',
@@ -597,6 +598,7 @@ const L = {
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
+    trend_min: 'Стрілки нагрівання / охолодження: період (хв)',
     system: 'Система опалення', radiators: 'Радіатори', floor_heat: 'Тепла підлога', gravity: 'самопливом',
     saving: 'Збереження…', rm_sending: 'Надсилання контролеру вдома…', loc_cur: 'Поточне місце: {0}', rm_home: 'Удома:', rm_home_pc: 'лише на самому контролері',
     outside: 'Надворі', out_weather: 'погода', out_sensor: 'датчик', r_weather: 'Надворі (погода)',
@@ -631,7 +633,6 @@ const L = {
     above_target: 'вище бажаної', target_val: 'бажана {0} °C', no_sensor: 'немає датчика',
     rules: 'Обидва насоси зупиняються, коли в будинку {0} °C, і вмикаються знову при {1} °C. Насос підлоги зупиняється, коли зворотна лінія вища за {2} °C, і вмикається знову при {3} °C. При {4} °C основний насос працює за будь-яких умов.',
     pump_main: 'Основний насос', pump_floor: 'Насос підлоги', on: 'ПРАЦЮЄ', off: 'СТОЇТЬ', waiting: 'очікує', for: 'вже {0}', min: '{0} хв', hours: '{0} год', safety: 'безпека',
-    m_auto: 'Авто', m_on: 'Увімк.', m_off: 'Вимк.',
     no_plug: 'не призначено розетку', plug_silent: 'розетка не відповідає', relay_on: 'реле розетки увімкнено', relay_off: 'реле розетки вимкнено', plug_online: "розетка на зв'язку",
     simulation_h: 'Симуляція', sim_text: 'Котел, датчики й розетки симульовано.', sim_real: 'Час іде з реальною швидкістю.', sim_fast: 'Час прискорено в {0}×.',
     fire: 'вогонь {0} кВт', fire_out: 'вогонь згас', add_wood: 'Підкинути дров', overheat_btn: 'Перегріти до 95 °C',
@@ -696,7 +697,7 @@ const GROUPS = [ // [legend key, [setting key, label key, factor from stored val
     ['stable_fraction', 'stable_fraction', 100], ['min_rest_sec', 'min_rest_sec', 1 / 60]]],
   ['g_house', [['room_target', 'room_target', 1], ['room_band', 'room_band', 1]]],
   ['g_order', [['house_return_ready', 'house_return_ready', 1], ['floor_return_ready', 'floor_return_ready', 1]]],
-  ['g_sensors', [['read_interval_sec', 'read_interval_sec', 1], ['sensor_timeout_sec', 'sensor_timeout_sec', 1]]],
+  ['g_sensors', [['read_interval_sec', 'read_interval_sec', 1], ['sensor_timeout_sec', 'sensor_timeout_sec', 1], ['trend_min', 'trend_min', 1]]],
 ];
 const FIELDS = GROUPS.flatMap(g => g[1]);
 let state = null, hist = null, hours = 24, settingsShown = false;
@@ -706,6 +707,16 @@ const setting = k => pending[k] ?? state.settings[k];
 const scheduled = () => !!state.house_target && (state.house_target.source === 'schedule' || state.house_target.source === 'hold');
 const houseTarget = () => pending.room_target ?? (state.house_target ? state.house_target.target : state.settings.room_target);
 const temp = v => v == null ? '–' : `${num(v)}<small>°C</small>`;
+const MODE = {auto: 'Auto', on: 'On', off: 'Off'}; // the same short words in every language
+// Warming or cooling over the last trend_min minutes: an arrow beside the
+// reading, warm-coloured up or cool-coloured down; under 0.2 °C is steady.
+function trend(role, svg) {
+  const d = state.trends && state.trends[role];
+  if (d == null || Math.abs(d) < 0.2) return '';
+  const up = d > 0, title = (up ? '+' : '−') + num(Math.abs(d)) + ' °C / ' + state.settings.trend_min + ' min';
+  return svg ? ` <tspan class="${up ? 'up' : 'down'}">${up ? '↑' : '↓'}<title>${title}</title></tspan>`
+    : `<span class="tr ${up ? 'up' : 'down'}" title="${title}">${up ? '↑' : '↓'}</span>`;
+}
 const withLang = url => url + (url.includes('?') ? '&' : '?') + 'lang=' + lang;
 
 // Changes in flight: past 400 ms the page shows it is waiting. The remote
@@ -762,9 +773,9 @@ function renderHome() {
   const s = state, rt = houseTarget(), ht = s.house_target || {source: 'fixed'};
   const room = (s.sensors || []).find(x => x.role === 'room');
   $('#roomLabel').textContent = room && room.name ? room.name : t('house');
-  $('#room').innerHTML = temp(s.room);
+  $('#room').innerHTML = temp(s.room) + trend('room');
   $('#roomTarget').textContent = fmt(rt) + ' °C';
-  $('#stoveSmall').textContent = s.stove == null ? '–' : num(s.stove) + ' °C';
+  $('#stoveSmall').innerHTML = s.stove == null ? '–' : num(s.stove) + ' °C' + trend('stove');
   const main = s.pumps.find(p => p.id === 'main'), floor = s.pumps.find(p => p.id === 'floor');
   let key = 'st_paused';
   if (s.room == null) key = 'st_no_room';
@@ -791,7 +802,7 @@ function renderHome() {
 
 function renderOverview() {
   const s = state, set = s.settings, rt = houseTarget(), ft = setting('floor_target');
-  $('#stove').innerHTML = temp(s.stove);
+  $('#stove').innerHTML = temp(s.stove) + trend('stove');
   const st = s.stability, need = Math.round(set.stable_fraction * 100);
   $('#stabBar').style.width = Math.round(st.fraction * 100) + '%';
   $('#stabMark').style.left = need + '%';
@@ -799,9 +810,9 @@ function renderOverview() {
   const prio = setting('priority');
   document.querySelectorAll('#prio button').forEach(b => b.classList.toggle('sel', b.dataset.prio === prio));
   $('#prioTxt').textContent = t('prio_' + prio + '_txt', fmt(prio === 'house' ? set.house_return_ready : prio === 'floor' ? set.floor_return_ready : set.main_on));
-  $('#houseRet').innerHTML = temp(s.house_return);
+  $('#houseRet').innerHTML = temp(s.house_return) + trend('house_return');
   $('#houseSub').textContent = s.house_return == null ? t('no_sensor') : prio === 'house' ? t('ready_at', fmt(set.house_return_ready)) : '';
-  $('#floorRet').innerHTML = temp(s.floor_return);
+  $('#floorRet').innerHTML = temp(s.floor_return) + trend('floor_return');
   $('#floorSub').textContent = s.floor_return == null ? t('no_sensor') : s.floor_return > ft ? t('above_target') : t('target_val', fmt(ft));
   $('#floorTarget').textContent = fmt(ft) + ' °C';
   $('#rules').textContent = t('rules', fmt(rt), fmt(rt - set.room_band), fmt(ft), fmt(ft - set.floor_band), fmt(set.overheat));
@@ -817,7 +828,7 @@ function renderPump(p) {
     <div class="reason">${esc(p.reason)}</div>
     <div class="plug">${plug}</div>
     <div class="seg">${['auto', 'on', 'off'].map(m =>
-      `<button data-pump="${p.id}" data-mode="${m}" data-icon="${{auto: 'auto', on: 'power', off: 'off'}[m]}" class="${(pendingMode[p.id] ?? p.mode) === m ? 'sel' : ''}${pendingMode[p.id] === m ? ' wait' : ''}">${t('m_' + m)}</button>`).join('')}</div>`;
+      `<button data-pump="${p.id}" data-mode="${m}" class="${(pendingMode[p.id] ?? p.mode) === m ? 'sel' : ''}${pendingMode[p.id] === m ? ' wait' : ''}">${MODE[m]}</button>`).join('')}</div>`;
 }
 
 // Lists keep their rows across refreshes so typing in a field is not wiped out.
@@ -953,23 +964,23 @@ function renderDiagram() {
   pipe('dCoil', mean(fsup, fret), floor.on, true);
   pipe('dFloorRet', fret, floor.on, true);
   document.querySelectorAll('#dRads rect').forEach(r => { r.style.fill = tempColor(mean(stove, hret)); r.style.fillOpacity = .45; });
-  $('#dgRoom').textContent = t('house') + ' ' + deg(s.room);
+  $('#dgRoom').innerHTML = esc(t('house') + ' ' + deg(s.room)) + trend('room', true);
   $('#dgOut').textContent = out == null ? '' : t('outside') + ' ' + deg(out);
   $('#dgRads').textContent = t('radiators');
   $('#dgFloor').textContent = t('floor_heat');
   $('#dgStoveL').textContent = t('stove');
-  $('#dgStove').textContent = deg(stove);
+  $('#dgStove').innerHTML = esc(deg(stove)) + trend('stove', true);
   $('#dgFlame').style.display = stove != null && stove >= 45 ? '' : 'none';
   for (const [k, p] of [['Main', main], ['Floor', floor]]) {
     $('#dg' + k + 'L').textContent = t('pump_' + p.id);
     $('#dg' + k + 'C').classList.toggle('on', p.on && !p.hold);
     $('#dg' + k + 'R').classList.toggle('on', p.on && !p.hold);
-    $('#dg' + k + 'S').textContent = (p.hold ? t('waiting') : p.on ? t('on') : k === 'Main' && gravity ? t('gravity') : t('off')) + ' · ' + t('m_' + p.mode);
+    $('#dg' + k + 'S').textContent = (p.hold ? t('waiting') : p.on ? t('on') : k === 'Main' && gravity ? t('gravity') : t('off')) + ' · ' + MODE[p.mode];
     $('#dg' + k + 'S').style.fill = p.forced ? 'var(--bad)' : p.on ? 'var(--ok)' : 'var(--muted)';
   }
-  $('#dgHouseRet').textContent = hret == null ? '' : deg(hret);
+  $('#dgHouseRet').innerHTML = hret == null ? '' : esc(deg(hret)) + trend('house_return', true);
   $('#dgFloorSup').textContent = sensor('floor_supply') == null ? '' : deg(fsup);
-  $('#dgFloorRet').textContent = fret == null ? '' : deg(fret);
+  $('#dgFloorRet').innerHTML = fret == null ? '' : esc(deg(fret)) + trend('floor_return', true);
   $('#sys').setAttribute('aria-label', t('system'));
 }
 
