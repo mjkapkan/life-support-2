@@ -219,6 +219,11 @@ func TestCloudSync(t *testing.T) {
 	fake.putCommand("c1", "/api/settings", string(good))
 	fake.putCommand("c2", "/api/pair", `{"seconds":120}`)
 	fake.putCommand("c3", "/api/settings", string(bad))
+	fake.putCommand("c4", "/api/mode", `{"pump":"main","mode":"on"}`)
+	fake.mu.Lock() // sent while the controller was offline, 20 minutes ago
+	fake.docs["houses/h1"]["commands"].(map[string]any)["mapValue"].(map[string]any)["fields"].(map[string]any)["c4"].(map[string]any)["mapValue"].(map[string]any)["fields"].(map[string]any)["at"] =
+		map[string]any{"timestampValue": time.Now().Add(-20 * time.Minute).UTC().Format(time.RFC3339Nano)}
+	fake.mu.Unlock()
 	if err := c.cycle(); err != nil {
 		t.Fatalf("round with commands: %v", err)
 	}
@@ -233,6 +238,9 @@ func TestCloudSync(t *testing.T) {
 	}
 	if ok, msg, _ := fake.result("c3"); ok || !strings.Contains(msg, "5 to 30") {
 		t.Fatalf("a bad value must be refused with the local page's message: ok=%v %q", ok, msg)
+	}
+	if ok, msg, _ := fake.result("c4"); ok || !strings.Contains(msg, "15 minutes") || a.store.Get().Modes[pumpMain] == modeOn {
+		t.Fatalf("a stale command must be refused, not run: ok=%v %q mode %s", ok, msg, a.store.Get().Modes[pumpMain])
 	}
 	if cmds := fake.field("houses/h1", "commands"); len(cmds["mapValue"].(map[string]any)["fields"].(map[string]any)) != 0 {
 		t.Fatalf("commands left behind: %v", cmds)

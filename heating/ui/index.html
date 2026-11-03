@@ -158,6 +158,18 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 .events li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .events time { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
+.home .sched { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+.home .sched button { min-height: 30px; padding: 2px 10px; font-size: 13px; margin-left: 6px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 36px; font-size: 15px; }
+.period { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--line); }
+.period .days { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.period .days button { min-height: 36px; padding: 0; font-size: 13px; }
+.period .days button.sel { background: var(--text); color: var(--card); border-color: var(--text); }
+.period label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.period .rm { width: 40px; padding: 0; }
+textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); margin-top: 4px; }
+/* The remote page (see cloud/) hides what needs someone at home. */
+body.remote .local-only { display: none !important; }
 @media (max-width: 420px) { #clock { display: none; } }
 @media (min-width: 760px) {
   main { padding: 16px; gap: 16px; }
@@ -198,7 +210,7 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
   <section id="demoNote" class="card demo" hidden><b data-i18n="demo_b"></b> <span data-i18n="demo_note"></span></section>
   <section id="alarmCard" class="card alarms" hidden><h2 data-i18n="attention">Needs attention</h2><ul id="alarms"></ul></section>
 
-  <section id="finder" class="card finder" hidden>
+  <section id="finder" class="card finder local-only" hidden>
     <div class="row"><h2 data-i18n="find_title">Find a sensor by touch</h2><span class="spacer"></span>
       <button id="findReset" data-i18n="find_reset">Start over</button><button id="findDone" class="primary" data-i18n="find_done">Done</button></div>
     <p class="small muted" data-i18n="find_help"></p>
@@ -215,6 +227,7 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
       <div class="set"><div data-i18n="target">Target</div><b id="roomTarget"></b></div>
       <button data-step="room_target" data-by="0.5" data-i18n-aria="raise" aria-label="Raise">+</button>
     </div>
+    <div class="sched" id="sched"></div>
     <div class="stove"><span class="muted" data-i18n="stove">Stove</span><b id="stoveSmall">–</b></div>
   </section>
 
@@ -282,7 +295,7 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 
     <details class="card fold">
       <summary><h2 data-i18n="sensors">Sensors</h2><span class="sum" id="sensorsSum"></span></summary>
-      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button id="find" data-i18n="find_btn">Find by touch</button><button id="rescan" data-i18n="search_bus">Search bus</button></div>
+      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button id="find" class="local-only" data-i18n="find_btn">Find by touch</button><button id="rescan" data-i18n="search_bus">Search bus</button></div>
       <table>
         <thead><tr><th data-i18n="name">Name</th><th data-i18n="role">Role</th><th data-i18n="adjust">Adjust °C</th><th>°C</th><th data-i18n="status">Status</th><th></th></tr></thead>
         <tbody id="sensors"></tbody>
@@ -291,11 +304,21 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
 
     <details class="card fold">
       <summary><h2 data-i18n="plugs">Zigbee plugs</h2><span class="sum" id="plugsSum"></span></summary>
-      <div class="tools"><span id="zb" class="small muted"></span><span class="spacer"></span><button id="pair" class="primary"></button></div>
+      <div class="tools"><span id="zb" class="small muted"></span><span class="spacer"></span><button id="pair" class="primary local-only"></button></div>
       <table>
         <thead><tr><th data-i18n="name">Name</th><th data-i18n="device">Device</th><th data-i18n="drives">Drives</th><th data-i18n="status">Status</th><th></th></tr></thead>
         <tbody id="plugs"></tbody>
       </table>
+    </details>
+
+    <details class="card fold" id="schedFold">
+      <summary><h2 data-i18n="schedule">Heating schedule</h2><span class="sum" id="schedSum"></span></summary>
+      <label class="check"><input type="checkbox" id="schedOn"><span data-i18n="sch_on">Follow the schedule</span></label>
+      <p class="small muted" data-i18n="sch_help"></p>
+      <div id="periods"></div>
+      <p class="small" id="schedNote" style="color:var(--warn)"></p>
+      <div class="row"><button id="addPeriod" data-i18n="sch_add">Add a switch time</button><span class="spacer"></span>
+        <span id="schedMsg" class="small muted"></span><button id="saveSched" class="primary" data-i18n="sch_save">Save schedule</button></div>
     </details>
 
     <details class="card fold">
@@ -309,12 +332,36 @@ td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monosp
       <ul class="events" id="events"></ul>
       <p class="small muted" style="margin:10px 0 0"><span data-i18n="minute_history">Minute history:</span> <a href="/api/export">CSV</a> · <a href="/metrics" data-i18n="metrics">metrics</a></p>
     </details>
+
+    <details class="card fold local-only" id="cloudFold">
+      <summary><h2 data-i18n="remote">Remote access</h2><span class="sum" id="cloudSum"></span></summary>
+      <p class="small" id="cloudStatus"></p>
+      <div id="cloudOn">
+        <label class="small muted" for="owners" data-i18n="cl_owners"></label>
+        <textarea id="owners" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:10px"><a id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
+          <span id="ownersMsg" class="small muted"></span><button id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
+      </div>
+    </details>
   </div>
 </main>
 <script>
 'use strict';
 const L = {
   en: {
+    schedule: 'Heating schedule', sch_on: 'Follow the schedule',
+    sch_help: 'From each switch time on, the house target is the one set there, until the next. The −/+ buttons on the home screen change it until the next switch.',
+    sch_at: 'Time', sch_target: 'House °C', sch_add: 'Add a switch time', sch_save: 'Save schedule', sch_none: 'No switch times yet.', sch_remove: 'Remove',
+    sch_sum_on: 'on, {0} switch times', sch_sum_off: 'off', sch_until: 'Schedule: until {0}, then {1} °C', sch_held: 'Set by hand until {0}',
+    sch_resume: 'Back to schedule', sch_no_clock: "Schedule paused: the controller's clock is not set yet", wd: 'Mo,Tu,We,Th,Fr,Sa,Su',
+    remote: 'Remote access', cl_off: 'not set up', cl_ok: 'connected', cl_bad: 'no connection',
+    cl_not_set: 'Not set up on this controller. See "Remote access" in the README.', cl_status: '{0} · last contact {1}',
+    cl_owners: 'E-mail addresses that may use the remote page, one per line', cl_save: 'Save', cl_page: 'Open the remote page',
+    rm_signin: 'Sign in to see the house', rm_google: 'Sign in with Google', rm_email: 'E-mail address', rm_link: 'Email me a sign-in link',
+    rm_link_sent: 'Check your mailbox and open the link on this device.', rm_not_owner: '{0} may not use this house. Add the address on the page at home, under Remote access.',
+    rm_as: 'Signed in as {0}', rm_out: 'Sign out', rm_updated: 'updated {0}', rm_stale: 'The home controller last answered {0}.', rm_wait: 'Waiting for the home controller…',
+    rm_timeout: 'The home controller did not answer in time. If it connects within 15 minutes, the change still applies.', rm_local: 'Only on the page at home',
+    rm_logs: 'Older events', rm_day: 'Day', rm_no_events: 'No events that day',
     title: 'Heating', connecting: 'connecting…', simulation: 'simulation', language: 'Language',
     all_ok: 'all OK', problem_1: '1 problem', problems: '{0} problems', unreachable: 'controller not reachable',
     demo_b: 'Test version.', demo_note: 'The stove, sensors and plugs are simulated in your browser and time runs faster. Nothing here controls real equipment; reloading the page starts over.',
@@ -362,6 +409,19 @@ const L = {
     events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
   },
   lt: {
+    schedule: 'Šildymo tvarkaraštis', sch_on: 'Laikytis tvarkaraščio',
+    sch_help: 'Nuo kiekvieno perjungimo laiko galioja ten nustatyta namų temperatūra, iki kito perjungimo. Mygtukai −/+ pagrindiniame ekrane ją pakeičia iki kito perjungimo.',
+    sch_at: 'Laikas', sch_target: 'Namai °C', sch_add: 'Pridėti perjungimą', sch_save: 'Išsaugoti tvarkaraštį', sch_none: 'Perjungimų dar nėra.', sch_remove: 'Pašalinti',
+    sch_sum_on: 'įjungtas, perjungimų: {0}', sch_sum_off: 'išjungtas', sch_until: 'Tvarkaraštis: iki {0}, po to {1} °C', sch_held: 'Pakeista rankiniu būdu iki {0}',
+    sch_resume: 'Grįžti prie tvarkaraščio', sch_no_clock: 'Tvarkaraštis sustabdytas: valdiklio laikrodis dar nenustatytas', wd: 'Pr,An,Tr,Kt,Pn,Št,Sk',
+    remote: 'Nuotolinė prieiga', cl_off: 'nenustatyta', cl_ok: 'prisijungta', cl_bad: 'nėra ryšio',
+    cl_not_set: 'Šiame valdiklyje nenustatyta. Žr. README skyrių „Remote access“.', cl_status: '{0} · paskutinis ryšys {1}',
+    cl_owners: 'El. pašto adresai, kuriems leidžiama naudotis nuotoliniu puslapiu, po vieną eilutėje', cl_save: 'Išsaugoti', cl_page: 'Atidaryti nuotolinį puslapį',
+    rm_signin: 'Prisijunkite, kad matytumėte namus', rm_google: 'Prisijungti su Google', rm_email: 'El. pašto adresas', rm_link: 'Atsiųsti prisijungimo nuorodą',
+    rm_link_sent: 'Patikrinkite paštą ir atidarykite nuorodą šiame įrenginyje.', rm_not_owner: '{0} negali naudotis šiais namais. Pridėkite adresą namų puslapyje, skiltyje „Nuotolinė prieiga“.',
+    rm_as: 'Prisijungta kaip {0}', rm_out: 'Atsijungti', rm_updated: 'atnaujinta {0}', rm_stale: 'Namų valdiklis paskutinį kartą atsakė {0}.', rm_wait: 'Laukiama namų valdiklio…',
+    rm_timeout: 'Namų valdiklis laiku neatsakė. Jei jis prisijungs per 15 minučių, pakeitimas vis tiek bus pritaikytas.', rm_local: 'Tik namų puslapyje',
+    rm_logs: 'Senesni įvykiai', rm_day: 'Diena', rm_no_events: 'Tą dieną įvykių nebuvo',
     title: 'Šildymas', connecting: 'jungiamasi…', simulation: 'simuliacija', language: 'Kalba',
     all_ok: 'viskas gerai', problem_1: '1 problema', problems: 'Problemų: {0}', unreachable: 'valdiklis nepasiekiamas',
     demo_b: 'Bandomoji versija.', demo_note: 'Katilas, jutikliai ir kištukai simuliuojami jūsų naršyklėje, o laikas bėga greičiau. Čia niekas nevaldo tikros įrangos; perkrovus puslapį viskas prasideda iš naujo.',
@@ -409,6 +469,19 @@ const L = {
     events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
   },
   uk: {
+    schedule: 'Розклад опалення', sch_on: 'Дотримуватися розкладу',
+    sch_help: 'З кожного часу перемикання діє встановлена там температура в будинку — до наступного перемикання. Кнопки −/+ на головному екрані змінюють її до наступного перемикання.',
+    sch_at: 'Час', sch_target: 'Будинок °C', sch_add: 'Додати перемикання', sch_save: 'Зберегти розклад', sch_none: 'Перемикань ще немає.', sch_remove: 'Видалити',
+    sch_sum_on: 'увімкнено, перемикань: {0}', sch_sum_off: 'вимкнено', sch_until: 'Розклад: до {0}, потім {1} °C', sch_held: 'Змінено вручну до {0}',
+    sch_resume: 'Повернутися до розкладу', sch_no_clock: 'Розклад призупинено: годинник контролера ще не встановлено', wd: 'Пн,Вт,Ср,Чт,Пт,Сб,Нд',
+    remote: 'Віддалений доступ', cl_off: 'не налаштовано', cl_ok: "з'єднано", cl_bad: "немає з'єднання",
+    cl_not_set: 'На цьому контролері не налаштовано. Див. розділ «Remote access» у README.', cl_status: "{0} · останній зв'язок {1}",
+    cl_owners: 'Адреси електронної пошти, яким дозволено віддалену сторінку, по одній у рядку', cl_save: 'Зберегти', cl_page: 'Відкрити віддалену сторінку',
+    rm_signin: 'Увійдіть, щоб бачити будинок', rm_google: 'Увійти через Google', rm_email: 'Адреса електронної пошти', rm_link: 'Надіслати посилання для входу',
+    rm_link_sent: 'Перевірте пошту й відкрийте посилання на цьому пристрої.', rm_not_owner: '{0} не має доступу до цього будинку. Додайте адресу на сторінці вдома, у розділі «Віддалений доступ».',
+    rm_as: 'Ви увійшли як {0}', rm_out: 'Вийти', rm_updated: 'оновлено {0}', rm_stale: 'Контролер удома востаннє відповів {0}.', rm_wait: 'Очікування контролера вдома…',
+    rm_timeout: "Контролер удома не відповів вчасно. Якщо він з'єднається протягом 15 хвилин, зміну все одно буде застосовано.", rm_local: 'Лише на сторінці вдома',
+    rm_logs: 'Старіші події', rm_day: 'День', rm_no_events: 'Того дня подій не було',
     title: 'Опалення', connecting: 'підключення…', simulation: 'симуляція', language: 'Мова',
     all_ok: 'усе гаразд', problem_1: '1 проблема', problems: 'Проблем: {0}', unreachable: 'контролер недоступний',
     demo_b: 'Тестова версія.', demo_note: 'Котел, датчики й розетки симулюються у вашому браузері, а час іде швидше. Тут ніщо не керує справжнім обладнанням; після перезавантаження сторінки все починається спочатку.',
@@ -491,6 +564,9 @@ const FIELDS = GROUPS.flatMap(g => g[1]);
 let state = null, hist = null, hours = 24, settingsShown = false;
 let pending = {}, stepTimer = null; // target changes from the −/+ buttons, sent after a pause
 const setting = k => pending[k] ?? state.settings[k];
+// The house target in force: scheduled, held or fixed.
+const scheduled = () => !!state.house_target && (state.house_target.source === 'schedule' || state.house_target.source === 'hold');
+const houseTarget = () => pending.room_target ?? (state.house_target ? state.house_target.target : state.settings.room_target);
 const temp = v => v == null ? '–' : `${num(v)}<small>°C</small>`;
 const withLang = url => url + (url.includes('?') ? '&' : '?') + 'lang=' + lang;
 
@@ -523,7 +599,7 @@ function showMore() {
 }
 
 function renderHome() {
-  const s = state, rt = setting('room_target');
+  const s = state, rt = houseTarget(), ht = s.house_target || {source: 'fixed'};
   const room = (s.sensors || []).find(x => x.role === 'room');
   $('#roomLabel').textContent = room && room.name ? room.name : t('house');
   $('#room').innerHTML = temp(s.room);
@@ -540,10 +616,14 @@ function renderHome() {
   else if (s.stove != null && s.stove < s.settings.main_on) key = 'st_waiting';
   $('#homeState').textContent = t(key);
   $('#homeDot').className = 'dot ' + (main.forced ? 'bad' : main.on ? 'ok' : '');
+  const sl = ht.source === 'schedule' ? esc(t('sch_until', hm(ht.until), fmt(ht.next)))
+    : ht.source === 'hold' ? esc(t('sch_held', hm(ht.until))) + ` <button id="resume">${esc(t('sch_resume'))}</button>`
+    : ht.source === 'no_clock' ? esc(t('sch_no_clock')) : '';
+  if ($('#sched').dataset.html !== sl) $('#sched').innerHTML = $('#sched').dataset.html = sl;
 }
 
 function renderOverview() {
-  const s = state, set = s.settings, rt = setting('room_target'), ft = setting('floor_target');
+  const s = state, set = s.settings, rt = houseTarget(), ft = setting('floor_target');
   $('#stove').innerHTML = temp(s.stove);
   const st = s.stability, need = Math.round(set.stable_fraction * 100);
   $('#stabBar').style.width = Math.round(st.fraction * 100) + '%';
@@ -619,7 +699,7 @@ function renderPlugs(z) {
       <td><select class="role" aria-label="${t('drives')}" ${p.switch ? '' : 'disabled'}>
         <option value="">${t('not_used')}</option><option value="main">${t('pump_main')}</option><option value="floor">${t('pump_floor')}</option></select></td>
       <td class="small st"></td>
-      <td><button class="save" hidden>${t('save')}</button><button class="forget">${t('remove')}</button></td></tr>`,
+      <td><button class="save" hidden>${t('save')}</button><button class="forget local-only">${t('remove')}</button></td></tr>`,
     (tr, p, dirty) => {
       tr.querySelector('.st').innerHTML = (p.online ? `<span class="dot ok"></span>${t('online')}` : `<span class="dot bad"></span>${esc(p.error || t('not_heard'))}`) +
         (p.known ? ' · ' + t('relay', t(p.actual ? 'relay_is_on' : 'relay_is_off')) : '') + (p.lqi ? ' · ' + t('link', p.lqi) : '');
@@ -650,23 +730,57 @@ async function saveSettings() {
 
 function stepTarget(key, by) {
   const lim = {room_target: [5, 30], floor_target: [20, 55]}[key];
-  pending[key] = Math.min(lim[1], Math.max(lim[0], Math.round((setting(key) + by) * 10) / 10));
+  const cur = key === 'room_target' ? houseTarget() : setting(key);
+  pending[key] = Math.min(lim[1], Math.max(lim[0], Math.round((cur + by) * 10) / 10));
   renderHome();
   renderOverview();
   const input = $('#set-' + key);
   if (input) input.value = pending[key];
   clearTimeout(stepTimer);
   stepTimer = setTimeout(async () => {
-    const body = {...state.settings, ...pending};
+    const {room_target: rt, ...rest} = pending;
     try {
-      await post('/api/settings', body);
-      state.settings = body;
+      let body = {...state.settings, ...pending};
+      if (rt != null && scheduled()) { // while the schedule runs, −/+ holds a target until its next switch
+        await post('/api/hold', {target: rt});
+        state.house_target = {...state.house_target, source: 'hold', target: rt};
+        body = Object.keys(rest).length ? {...state.settings, ...rest} : null;
+      }
+      if (body) {
+        await post('/api/settings', body);
+        state.settings = body;
+      }
     } catch (err) {
       alert(err.message);
     }
     pending = {};
     refresh();
   }, 700);
+}
+
+let sched = null, schedDirty = false, ownersDirty = false;
+function renderSchedule() {
+  const s = state.schedule || {on: false, periods: []};
+  $('#schedSum').textContent = s.on ? t('sch_sum_on', s.periods.length) : t('sch_sum_off');
+  if (!schedDirty) { sched = {on: s.on, periods: s.periods.map(p => ({...p}))}; drawPeriods(); }
+  $('#schedNote').textContent = sched.on && !state.clock_ok ? t('sch_no_clock') : '';
+}
+function drawPeriods() {
+  $('#schedOn').checked = sched.on;
+  const wd = t('wd').split(',');
+  $('#periods').innerHTML = sched.periods.map((p, i) => `<div class="period" data-i="${i}">
+    <div class="days">${wd.map((d, k) => `<button type="button" data-day="${k + 1}" class="${p.days.includes(String(k + 1)) ? 'sel' : ''}">${esc(d)}</button>`).join('')}</div>
+    <label>${esc(t('sch_at'))}<input type="time" class="at" value="${esc(p.at)}"></label>
+    <label>${esc(t('sch_target'))}<input type="number" class="tgt" step="0.5" min="5" max="30" inputmode="decimal" value="${p.target}"></label>
+    <button type="button" class="rm" aria-label="${esc(t('sch_remove'))}">✕</button></div>`).join('') || `<p class="small muted">${esc(t('sch_none'))}</p>`;
+}
+function renderCloud(c) {
+  $('#cloudSum').textContent = !c ? t('cl_off') : c.ok ? t('cl_ok') : t('cl_bad');
+  $('#cloudOn').hidden = !c;
+  if (!c) { $('#cloudStatus').textContent = t('cl_not_set'); return; }
+  $('#cloudStatus').textContent = t('cl_status', c.status, c.last_sync ? ago(Date.now() / 1000 - c.last_sync) : t('never'));
+  $('#cloudLink').href = `https://${c.project}.web.app`;
+  if (!ownersDirty) $('#owners').value = (c.owners || []).join('\n');
 }
 
 function renderSim(sim) {
@@ -745,6 +859,8 @@ function render() {
   $('#bus').textContent = s.bus.error ? '' : s.bus.port + (s.bus.parasitic ? ' · ' + t('parasite') : '');
   renderPlugs(s.zigbee);
   if (!settingsShown) { showSettings(s.settings); settingsShown = true; }
+  renderSchedule();
+  renderCloud(s.cloud);
   const day = ts => new Date(ts * 1000).toLocaleString(LOCALE[lang], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
   $('#events').innerHTML = (s.events || []).map(e => `<li><time>${day(e.t)}</time><span>${esc(e.msg)}</span></li>`).join('');
   $('#eventsSum').textContent = s.events && s.events.length ? s.events[0].msg : '';
@@ -798,7 +914,7 @@ function drawChart() {
   let g = '';
   const stepV = hi - lo > 60 ? 20 : 10;
   for (let v = lo; v <= hi; v += stepV) g += `<line x1="${L0}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L0 - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  if (state) for (const [v, role] of [[state.settings.main_off, 'stove'], [state.settings.floor_target, 'floor_return'], [state.settings.room_target, 'room']])
+  if (state) for (const [v, role] of [[state.settings.main_off, 'stove'], [state.settings.floor_target, 'floor_return'], [houseTarget(), 'room']])
     if (v > lo && v < hi) g += `<line x1="${L0}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--c-${role})" stroke-dasharray="4 4" opacity=".6"/>`;
   const span = t1 - t0, every = W < 500 ? 2 : 1;
   const step = (span > 30 * 3600 ? 6 * 3600 : span > 8 * 3600 ? 3 * 3600 : 3600) * (span > 3 * 3600 ? every : 1);
@@ -850,6 +966,32 @@ document.addEventListener('click', async e => {
       return;
     } else if (b.dataset.step) {
       return stepTarget(b.dataset.step, +b.dataset.by);
+    } else if (b.dataset.day) {
+      const p = sched.periods[+b.closest('.period').dataset.i], d = b.dataset.day;
+      p.days = p.days.includes(d) ? p.days.replace(d, '') : [...p.days + d].sort().join('');
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.classList.contains('rm')) {
+      sched.periods.splice(+b.closest('.period').dataset.i, 1);
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.id === 'addPeriod') {
+      const last = sched.periods[sched.periods.length - 1];
+      sched.periods.push(last ? {...last} : {days: '12345', at: '06:30', target: 21});
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.id === 'saveSched') {
+      await post('/api/schedule', {...sched, zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
+      schedDirty = false;
+      $('#schedMsg').textContent = t('saved');
+      setTimeout(() => { $('#schedMsg').textContent = ''; }, 3000);
+    } else if (b.id === 'resume') {
+      await post('/api/hold', {target: 0});
+    } else if (b.id === 'saveOwners') {
+      await post('/api/cloud', {owners: $('#owners').value.split(/[\s,;]+/).filter(Boolean)});
+      ownersDirty = false;
+      $('#ownersMsg').textContent = t('saved');
+      setTimeout(() => { $('#ownersMsg').textContent = ''; }, 3000);
     } else if (b.dataset.prio) {
       pending.priority = b.dataset.prio;
       renderOverview();
@@ -911,6 +1053,16 @@ $('#lang').addEventListener('change', e => {
   refresh().then(loadHistory);
 });
 $('#settings').addEventListener('submit', e => e.preventDefault());
+$('#periods').addEventListener('input', e => {
+  const row = e.target.closest('.period');
+  if (!row) return;
+  const p = sched.periods[+row.dataset.i];
+  if (e.target.classList.contains('at')) p.at = e.target.value;
+  if (e.target.classList.contains('tgt')) p.target = parseFloat(e.target.value.replace(',', '.')) || 0;
+  schedDirty = true;
+});
+$('#schedOn').addEventListener('change', e => { sched.on = e.target.checked; schedDirty = true; });
+$('#owners').addEventListener('input', () => { ownersDirty = true; });
 if (location.hash === '#details' || location.hash === '#all') $('#details').hidden = false;
 if (location.hash === '#all') document.querySelectorAll('details.fold').forEach(d => { d.open = true; });
 let resizeTimer;

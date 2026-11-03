@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// Who may do what with a house (the layout is described in ../cloud.go).
+// The controller signs in with its own account, recorded as `device` when it
+// created the house. People sign in with Google or an e-mail link, and may
+// use a house while their verified address is in `owners`, which only the
+// controller writes, from the list kept at home.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isDevice(house) {
+      return signedIn() && request.auth.uid == house.device;
+    }
+    function isOwner(house) {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in house.owners;
+    }
+    function houseOf(h) {
+      return get(/databases/$(database)/documents/houses/$(h)).data;
+    }
+
+    match /houses/{h} {
+      // A missing house reads as missing rather than forbidden, so a
+      // controller can tell that it has to create its house again.
+      allow get: if resource == null || isDevice(resource.data) || isOwner(resource.data);
+      // The remote page finds its house with where('owners', 'array-contains', email).
+      allow list: if isOwner(resource.data);
+      allow create: if signedIn() && request.resource.data.device == request.auth.uid
+        && request.resource.data.keys().hasOnly(['device', 'owners', 'created']);
+      // The controller writes everything but its own identity; people only
+      // add commands and say that they are watching.
+      allow update: if isDevice(resource.data) && request.resource.data.device == resource.data.device
+        || isOwner(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commands', 'watch_until', 'lang']);
+
+      // Minute rows (days) and events (logs), one document per UTC day.
+      match /{kind}/{day} {
+        allow read: if kind in ['days', 'logs'] && (isDevice(houseOf(h)) || isOwner(houseOf(h)));
+        allow write: if kind in ['days', 'logs'] && isDevice(houseOf(h));
+      }
+    }
+  }
+}

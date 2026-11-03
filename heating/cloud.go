@@ -42,6 +42,7 @@ const (
 	historyEvery = 5 * time.Minute
 	historyBatch = 500 // lines per upload; catching up after an outage takes several
 	resultKeep   = 10 * time.Minute
+	commandLife  = 15 * time.Minute // older commands are refused: the house may have changed since
 )
 
 // remotePaths are what the remote page may change. Pairing, forgetting a
@@ -207,7 +208,10 @@ func (c *Cloud) runCommands(ctx context.Context, cmds map[string]any) (bool, err
 	sort.Slice(todo, func(i, j int) bool { return todo[i].at.Before(todo[j].at) })
 	var mask []string
 	for _, x := range todo {
-		msg := c.execute(x.path, x.body, x.by)
+		msg := M("cloud.expired").In(c.lang)
+		if x.at.IsZero() || time.Since(x.at) < commandLife {
+			msg = c.execute(x.path, x.body, x.by)
+		}
 		c.done[x.id] = true
 		c.unsent[x.id] = map[string]any{"ok": msg == "", "error": msg, "at": time.Now()}
 		mask = append(mask, firestore.FieldPath("commands", x.id))

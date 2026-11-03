@@ -65,6 +65,7 @@ A wood fire cannot be switched off, so failures fall towards moving water.
 | First 60 s after a start | left as it is | left as it is |
 | Plug does not answer | retried every 10–60 s; the page raises an alarm | same |
 | Controller or router down | the plug keeps its last state | same |
+| Internet or Firebase down | no change: control and the schedule run on the router | same |
 | Mains power returns | the plug switches **on** if it supports a power-on state | **off** |
 
 The power-on state is written to the plug when you assign it to a pump. The
@@ -74,6 +75,23 @@ A sensor reading is used only when its CRC is good and it is in range. The
 85 °C power-on value is ignored unless the sensor was already near 85 °C, and
 a median of the last three readings means one wild reading cannot switch a
 pump.
+
+### Heating schedule
+
+*Details → Heating schedule* sets a weekly program, as on a room
+thermostat: from each switch time on, the house target is the one set
+there, until the next. The −/+ buttons on the home screen then change the
+target only until the next switch, and *Back to schedule* undoes that.
+
+- **It runs on the router**, so it works without internet.
+- **It needs the right time.** The router has no clock battery. After a power
+  cut it only knows the time once NTP has set it, or once its clock agrees
+  with Google's servers (when remote access is on). Until then it uses the
+  plain house target from Settings, and the home screen says so.
+- **It uses the house's time zone**, which the page saves with the schedule.
+  OpenWrt has no zone files, so the program carries its own.
+- **It only sets the house target.** It cannot light the fire: it decides
+  when the pumps may pause because the house is warm enough.
 
 ### Languages
 
@@ -232,7 +250,56 @@ to `usb:VID:PID[:SERIAL]`. Set `password` in `heating.json` to require it
 - **For a PC in the house:** `GET /api/export?from=UNIX&to=UNIX` returns that
   minute history as CSV (by default the last 24 h). `GET /metrics` returns
   the current values in Prometheus format for Prometheus, VictoriaMetrics or
-  Grafana to scrape. The router keeps no long-term archive itself.
+  Grafana to scrape. The router keeps no long-term archive itself; with
+  [remote access](#remote-access) on, Firestore keeps one.
+
+## Remote access
+
+An optional page on Firebase (`cloud/`) shows the same page from anywhere,
+after signing in with Google or an e-mail link. The router only ever calls
+out, so nothing needs opening on the home network.
+
+- **Every 5 s the router reads one Firestore document.** It holds the
+  changes made on the remote page, which the router runs through its own
+  checks, exactly as if they came from the local page.
+- **It uploads its state** every 5 s while a remote page is open, and every
+  5 minutes otherwise. Minute history and events go up every 5 minutes and
+  are kept in Firestore with no expiry.
+- **What stays local:** pairing plugs, removing them, finding a sensor by
+  touch, and deciding who may use the remote page. These need someone at
+  home.
+- **Stale changes are refused.** A change sent while the router was offline
+  is dropped if it is more than 15 minutes old when the router sees it.
+- **If the internet or Firebase is down,** nothing changes at home. The
+  router retries with a growing pause, up to 5 minutes, and catches up on
+  the history it could not send. That works for up to 14 days, as long as
+  the history files on the USB stick last.
+- **Cost:** about 18,000 reads and 900 writes a day, plus 720 writes an hour
+  while a remote page is open. Firebase's free Spark plan allows 50,000 reads
+  and 20,000 writes a day. No Cloud Functions, and no billing needed.
+
+**Setting up** (once, already done for project `your-project-id`):
+
+1. Create a Firebase project and a Firestore database. In the console under
+   *Authentication → Get started*, enable **Email/Password** (with *Email
+   link*) and **Google**.
+2. Put the web app's config in `cloud/config.js` and the project ID in
+   `cloud/.firebaserc`.
+3. Run `cloud/build.sh`, then `firebase deploy --only hosting,firestore:rules`
+   from `cloud/`.
+
+**Joining a controller** (once per house; copy the resulting `heating.json`
+to the router):
+
+```sh
+./heating -config heating.json -cloud-join -project your-project-id \
+    -api-key <apiKey from cloud/config.js> -owners you@example.com,partner@example.com
+```
+
+This creates the controller's own account and its house in Firestore, and
+saves both in `heating.json`. Change who may use the remote page under
+*Details → Remote access* on the local page; it cannot be changed remotely.
+The remote page is at https://your-project-id.web.app.
 
 ## API
 
@@ -246,6 +313,9 @@ to `usb:VID:PID[:SERIAL]`. Set `password` in `heating.json` to require it
 | `POST /api/plug` | `{"ieee":"…","name":"…","role":"main"\|"floor"\|""}` |
 | `POST /api/pair` | `{"seconds":120}` |
 | `POST /api/rescan` | `{}` |
+| `POST /api/schedule` | `{"on":true,"zone":"Europe/Vilnius","periods":[{"days":"12345","at":"06:30","target":21}]}`; days 1 = Monday … 7 = Sunday |
+| `POST /api/hold` | `{"target":22.5}` until the schedule's next switch; `{"target":0}` goes back to the schedule |
+| `POST /api/cloud` | `{"owners":["you@example.com"]}`: who may use the remote page (not accepted remotely) |
 
 Every POST needs `Content-Type: application/json`.
 
