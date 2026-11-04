@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/x509"
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -56,16 +56,22 @@ const (
 var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location", "/api/leds"}
 
 // The Firebase project the remote page runs in, from cloud/project.json,
-// which the page's build uses too: to run your own, change that file (see
-// "Remote access" in the README). The values are public; access is decided
-// by cloud/firestore.rules.
+// which the page's build uses too. Each installation sets up its own project
+// and makes that file from cloud/project.example.json (see "Remote access"
+// in the README); it is not in the repository, and a build without it has
+// no remote access. The values are public; access is decided by
+// cloud/firestore.rules.
 //
-//go:embed cloud/project.json
-var projectJSON []byte
+//go:embed cloud/project*.json
+var projectFiles embed.FS
 
 var cloudProject, cloudAPIKey = func() (string, string) {
+	b, err := projectFiles.ReadFile("cloud/project.json")
+	if err != nil {
+		return "", ""
+	}
 	var p struct{ ProjectID, APIKey string }
-	if err := json.Unmarshal(projectJSON, &p); err != nil {
+	if err := json.Unmarshal(b, &p); err != nil {
 		panic("cloud/project.json: " + err.Error())
 	}
 	return p.ProjectID, p.APIKey
@@ -529,6 +535,10 @@ func cloudJoin(configPath, project, apiKey, owners string) int {
 	if c := store.Get().Cloud; c.House != "" {
 		fmt.Fprintf(os.Stderr, "%s is already joined: house %s in project %s\n", configPath, c.House, c.Project)
 		return 1
+	}
+	if project == "" || apiKey == "" {
+		fmt.Fprintln(os.Stderr, "need -project and -api-key, or a cloud/project.json when building (see Remote access in the README)")
+		return 2
 	}
 	list, err := parseOwners(strings.Split(owners, ","))
 	if err != nil || len(list) == 0 {

@@ -1,9 +1,13 @@
 #!/bin/sh
 # Builds the remote page into cloud/public: the controller's own page, with
 # remote.js answering its API requests from Firestore. Deploy with
-#   firebase deploy --only hosting,firestore:rules
+#   firebase deploy --project <your-project-id> --only hosting,firestore:rules
 set -e
 cd "$(dirname "$0")"
+if [ ! -f project.json ]; then
+	echo "cloud/project.json is missing: copy project.example.json and fill in your Firebase project's values (see Remote access in the README)" >&2
+	exit 1
+fi
 rm -rf public
 mkdir public
 cp remote.js public/

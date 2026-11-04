@@ -1,2 +1,4 @@
 public/
 .firebase/
+project.json
+.firebaserc

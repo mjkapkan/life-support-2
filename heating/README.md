@@ -287,14 +287,10 @@ An optional page on Firebase (`cloud/`) shows the same page from anywhere,
 after signing in with Google or an e-mail link. The router only ever calls
 out, so nothing needs opening on the home network.
 
-There are two ways to have it:
-
-1. **[Use the shared server](#option-1-use-the-shared-server)**, the
-   Firebase project the maintainer runs at https://your-project-id.web.app.
-   Nothing to set up: builds from this repository connect to it.
-2. **[Set up your own](#option-2-set-up-your-own-firebase-project)**
-   Firebase project. It is free for a house or two, and your data stays in
-   your own Google account.
+It runs in a Firebase project of your own ([setting up](#setting-up)), so
+your data stays in your own Google account. Firebase's free plan is enough.
+A build without a project has no remote access. Everything else works the
+same.
 
 How it works:
 
@@ -319,32 +315,13 @@ How it works:
   the history files on the USB stick last.
 - **Cost:** about 18,000 reads and 900 writes a day per house, plus about
   2,400 reads and 720 writes an hour while a remote page is open. Firebase's
-  free Spark plan allows 50,000 reads and 20,000 writes a day per project.
-  No Cloud Functions, and no billing needed.
+  free Spark plan allows 50,000 reads and 20,000 writes a day per project,
+  enough for two houses. No Cloud Functions, and no billing needed.
 - **Needs root certificates** on the router: the `ca-bundle` package (see
   [Install on the router](#install-on-the-router)). Without it, the page's
   Remote access section says so.
 
-### Option 1: use the shared server
-
-1. On the local page, open *Details → Remote access*, list the e-mail
-   addresses that may use the remote page, and press **Connect**.
-2. Open https://your-project-id.web.app and sign in with one of them.
-
-Before relying on it:
-
-- **The maintainer can see your house's data:** temperatures, settings,
-  events and the owners' e-mail addresses. The access rules keep other
-  users out, but not the project's owner.
-- **It is a free, best-effort service** on Firebase's free plan, which every
-  house on it shares. At about 18,000 of the 50,000 daily reads per house,
-  it has room for about two houses. When a day's reads run out, remote
-  access stops for every house on it until the quota resets at midnight
-  Pacific time. Heating at home carries on as usual.
-
-If you need it to be dependable or private, set up your own.
-
-### Option 2: set up your own Firebase project
+### Setting up
 
 You need a Google account and the Firebase CLI (`npm install -g
 firebase-tools`, then `firebase login`).
@@ -358,9 +335,10 @@ firebase-tools`, then `firebase login`).
    sign-in)**, and **Google**. The controller signs in with its own e-mail
    and password; people sign in with Google or an e-mail link.
 4. **Web app:** *Project settings → General → Your apps → Web*. Register
-   one, and copy `projectId`, `apiKey`, `authDomain` and `appId` from its
-   config into `cloud/project.json`. These values are public; what each
-   account may read or write is decided by `cloud/firestore.rules`.
+   one. Copy `cloud/project.example.json` to `cloud/project.json`, and fill
+   in `projectId`, `apiKey`, `authDomain` and `appId` from the app's config.
+   These values are public; what each account may read or write is decided
+   by `cloud/firestore.rules`. `cloud/project.json` stays out of git.
 5. **Remote page and rules:**
 
    ```sh
@@ -369,12 +347,15 @@ firebase-tools`, then `firebase login`).
    firebase deploy --project <your-project-id> --only hosting,firestore:rules
    ```
 
-6. **Controller:** build it again with `./build.sh`, which embeds
-   `cloud/project.json`, install it on the router, and connect as in
-   option 1. Your remote page is at `https://<your-project-id>.web.app`.
+6. **Controller:** build it with `./build.sh`, which embeds
+   `cloud/project.json`, and install it on the router.
+7. **Connect:** on the local page, open *Details → Remote access*, list the
+   e-mail addresses that may use the remote page, and press **Connect**.
+   Then open `https://<your-project-id>.web.app` and sign in with one of
+   them.
 
 A controller already connected stays with its project after a rebuild:
-press **Disconnect**, then **Connect** again to move it.
+press **Disconnect**, then **Connect** again to move it to another one.
 
 ### Joining from the command line
 
@@ -385,7 +366,8 @@ house. Then copy the resulting `heating.json` to the router:
 ./heating -config heating.json -cloud-join -owners you@example.com,partner@example.com
 ```
 
-`-project` and `-api-key` default to the values in `cloud/project.json`.
+`-project` and `-api-key` default to the values in `cloud/project.json`
+that the build embedded.
 
 Either way, this creates the controller's own account and its house in
 Firestore, and saves both in `heating.json`. Change who may use the remote
