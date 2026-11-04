@@ -301,6 +301,12 @@ func TestConnectFromThePage(t *testing.T) {
 		return c
 	}
 	a := simApp(t)
+	defer func(p, k string) { cloudProject, cloudAPIKey = p, k }(cloudProject, cloudAPIKey)
+	cloudProject, cloudAPIKey = "", ""
+	if w := post(a, "/api/cloud/connect", `{"owners":["owner@example.com"]}`); w.Code != 400 || !strings.Contains(w.Body.String(), "Firebase") {
+		t.Fatalf("connecting from a build with no project: %d %s", w.Code, w.Body)
+	}
+	cloudProject, cloudAPIKey = "p", "key"
 	if w := post(a, "/api/cloud/connect", `{"owners":[]}`); w.Code != 400 {
 		t.Fatalf("connecting with nobody allowed in: %d", w.Code)
 	}

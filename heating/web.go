@@ -620,6 +620,9 @@ func (a *App) connectCloud(req struct{ Owners []string }) error {
 	if testVersion {
 		return errMsg("v.test_version")
 	}
+	if cloudProject == "" {
+		return errMsg("cloud.no_project")
+	}
 	if a.store.Get().Cloud.House != "" {
 		return errMsg("v.cloud_joined")
 	}
