@@ -1,0 +1,1449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+<title>Heating</title>
+<style>
+:root {
+  --bg: #f3f4f6; --card: #fff; --text: #16191d; --muted: #646b73; --line: #e2e5e9;
+  --accent: #c2410c; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --okbg: #dcfce7; --badbg: #fee2e2; --soft: #eef0f2;
+  --c-stove: #ea580c; --c-stove_return: #ca8a04; --c-floor_supply: #9333ea; --c-floor_return: #4f46e5;
+  --c-room: #059669; --c-outdoor: #0284c7; --c-house_return: #dc2626; --c-other: #6b7280; --warm: #ffedd5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315; --card: #1a1d20; --text: #e8eaed; --muted: #9aa1a9; --line: #2a2f34;
+    --accent: #f97316; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --okbg: #14361f; --badbg: #3b1515; --soft: #23272b;
+    --c-stove: #fb923c; --c-stove_return: #facc15; --c-floor_supply: #c084fc; --c-floor_return: #818cf8;
+    --c-room: #34d399; --c-outdoor: #38bdf8; --c-house_return: #f87171; --c-other: #9ca3af; --warm: #3b2514;
+  }
+}
+/* Mobile first: the base styles are for a phone; wider screens add columns. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; } /* also where a rule below sets display */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 16px; margin: 0; }
+a { color: var(--accent); }
+main { max-width: 1100px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.pill.ok { background: var(--okbg); color: var(--ok); }
+.pill.bad { background: var(--badbg); color: var(--bad); }
+.badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.badge.warn { background: var(--badbg); color: var(--bad); }
+button { font: inherit; font-size: 15px; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); cursor: pointer; touch-action: manipulation; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+input, select { font: inherit; font-size: 16px; /* 16px stops iOS zooming on focus */ min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); min-width: 0; width: 100%; }
+input[type=checkbox] { width: 22px; min-height: 22px; height: 22px; margin: 0; }
+#lang { width: auto; min-height: 34px; padding: 4px 6px; font-size: 14px; background: var(--card); }
+.alarms { border-color: var(--bad); }
+.alarms ul { margin: 6px 0 0; padding-left: 18px; color: var(--bad); font-size: 15px; }
+.demo { border-color: var(--accent); font-size: 13px; padding: 10px 14px; }
+.finder { border-color: var(--accent); }
+.finder p { margin: 6px 0 4px; }
+.fr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 10px 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; transition: background .3s, border-color .3s; }
+.fr .nm { font-weight: 600; }
+.fr .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+.fr .tv { font-size: 24px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.fr .dl { font-size: 14px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fr.warm { background: var(--warm); }
+.fr.warmest { border-color: var(--accent); }
+.fr.warmest .dl, .fr .tag { color: var(--accent); font-weight: 700; }
+.fr.silent { opacity: .6; }
+.fr.silent .dl { color: var(--bad); }
+
+/* The home screen: the house temperature, its target, and the stove. */
+.home { text-align: center; padding: 18px 14px 14px; }
+.home .label { font-size: 15px; color: var(--muted); }
+.home .hero { font-size: clamp(64px, 22vw, 112px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+.home .hero small { font-size: .35em; font-weight: 600; color: var(--muted); margin-left: 4px; vertical-align: .9em; }
+.home .state { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; margin: 4px 0 14px; }
+.home .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.home .stepper button { width: 60px; height: 60px; min-height: 60px; padding: 0; font-size: 30px; line-height: 1; border-radius: 50%; }
+.home .stepper .set { min-width: 110px; }
+.home .stepper .set div { font-size: 13px; color: var(--muted); }
+.home .stepper b { font-size: 30px; font-variant-numeric: tabular-nums; }
+.home .stove { display: flex; justify-content: center; align-items: baseline; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 17px; }
+.home .stove b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.more { width: 100%; min-height: 48px; font-weight: 600; }
+
+/* Details: the rest. */
+#details { display: grid; gap: 12px; }
+#details[hidden] { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.prio { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.prio .seg { margin-top: 6px; }
+.prio p { margin: 6px 0 0; }
+.tile .label { font-size: 13px; color: var(--muted); line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }
+.tile .val { font-size: clamp(22px, 7vw, 38px); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 2px 0 6px; white-space: nowrap; }
+.tile .val small { font-size: .45em; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.tile .sub { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.bar { height: 5px; background: var(--soft); border-radius: 3px; overflow: hidden; margin: 2px 0 4px; position: relative; }
+.bar span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+.bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: .5; }
+.target { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.target span { flex: 1; font-size: 15px; }
+.target button { width: 46px; height: 46px; min-height: 46px; padding: 0; font-size: 24px; line-height: 1; border-radius: 50%; }
+.target b { min-width: 80px; text-align: center; font-size: 21px; font-variant-numeric: tabular-nums; }
+.rules { margin: 8px 0 0; }
+
+.pumps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pump { display: flex; flex-direction: column; }
+.pump .seg { margin-top: auto; }
+.pump .st { font-size: 26px; font-weight: 700; line-height: 1.1; margin: 4px 0; }
+.pump .st.on { color: var(--ok); }
+.pump .st.off { color: var(--muted); }
+.pump .st small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.pump .reason { font-size: 13px; min-height: 3.6em; }
+.pump .plug { font-size: 12px; color: var(--muted); margin: 6px 0 10px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 6px 6px; min-width: 0; font-size: 14px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.sel { background: var(--text); color: var(--card); }
+.inline-seg { display: inline-flex; }
+.inline-seg button { flex: none; padding: 6px 12px; }
+
+.sim .faults { display: grid; gap: 4px; margin-top: 10px; font-size: 15px; }
+.sim .faults label { display: flex; gap: 10px; align-items: center; min-height: 36px; }
+.sim .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+
+#chart { display: block; width: 100%; height: 240px; }
+#chart text { fill: var(--muted); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 6px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+
+details.card > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 28px; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: "▾"; color: var(--muted); margin-left: auto; transition: transform .2s; }
+details.card[open] > summary::after { transform: rotate(180deg); }
+details.card > summary .sum { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+details.card[open] > summary { margin-bottom: 10px; }
+.tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+
+/* Sensor and plug lists: a card per row on a phone, a table on a wide screen. */
+table { width: 100%; border-collapse: collapse; }
+thead { display: none; }
+tbody tr { display: grid; gap: 8px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+tbody td { padding: 0; min-width: 0; }
+tbody td[colspan] { grid-column: 1 / -1; }
+td .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 2px; overflow-wrap: anywhere; }
+#sensors tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "name temp" "role adj" "st save"; }
+#sensors td:nth-child(1) { grid-area: name; } #sensors td:nth-child(2) { grid-area: role; }
+#sensors td:nth-child(3) { grid-area: adj; } #sensors td:nth-child(4) { grid-area: temp; text-align: right; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#sensors td:nth-child(5) { grid-area: st; align-self: center; } #sensors td:nth-child(6) { grid-area: save; text-align: right; }
+#plugs tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "name role" "dev st" "act act"; }
+#plugs td:nth-child(1) { grid-area: name; } #plugs td:nth-child(2) { grid-area: dev; font-size: 14px; }
+#plugs td:nth-child(3) { grid-area: role; } #plugs td:nth-child(4) { grid-area: st; }
+#plugs td:nth-child(5) { grid-area: act; display: flex; gap: 8px; justify-content: flex-end; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 5px; flex: none; }
+.dot.ok { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+
+.settings { display: grid; gap: 18px; }
+.settings fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.settings legend { font-weight: 600; font-size: 15px; padding: 0; margin-bottom: 8px; }
+.settings label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); align-content: end; }
+
+.events { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.events li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.events time { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.home .stove { flex-wrap: wrap; column-gap: 20px; }
+.home .stove .pair { display: inline-flex; align-items: baseline; gap: 8px; }
+.home .stove .pair small { font-size: 12px; color: var(--muted); }
+.link { border: 0; background: none; color: var(--accent); padding: 4px 0; min-height: 0; font-size: 14px; text-decoration: underline; }
+.picks { display: grid; gap: 6px; margin-top: 8px; }
+.picks button { text-align: left; font-size: 14px; }
+.home .sched { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 1.4em; }
+.home .sched button { min-height: 30px; padding: 2px 10px; font-size: 13px; margin-left: 6px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 36px; font-size: 15px; }
+.period { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--line); }
+.period .days { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.period .days button { min-height: 36px; padding: 0; font-size: 13px; }
+.period .days button.sel { background: var(--text); color: var(--card); border-color: var(--text); }
+.period label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.period .rm { width: 40px; padding: 0; }
+textarea { font: inherit; font-size: 16px; width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); margin-top: 4px; }
+/* Icons beside button text, drawn as masks so the text can change freely. */
+[data-icon]::before { content: ""; display: inline-block; width: 1.05em; height: 1.05em; margin-right: .4em; vertical-align: -.17em;
+  background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.seg [data-icon]::before { margin-right: .25em; }
+.seg button[data-icon] { white-space: nowrap; padding-left: 2px; padding-right: 2px; }
+[data-icon=refresh] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 0 1-14 5.3'/%3E%3Cpath d='M4 12a8 8 0 0 1 14-5.3'/%3E%3Cpath d='M18 3v4h-4'/%3E%3Cpath d='M6 21v-4h4'/%3E%3C/svg%3E"); }
+[data-icon=search] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='M20 20l-4.5-4.5'/%3E%3C/svg%3E"); }
+[data-icon=pin] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z'/%3E%3Ccircle cx='12' cy='10' r='2'/%3E%3C/svg%3E"); }
+[data-icon=trash] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16'/%3E%3Cpath d='M6 7l1 13h10l1-13'/%3E%3Cpath d='M9 7V4h6v3'/%3E%3Cpath d='M10 11v6M14 11v6'/%3E%3C/svg%3E"); }
+[data-icon=plus] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+[data-icon=check] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E"); }
+[data-icon=link] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E"); }
+[data-icon=hand] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 12V5a1.5 1.5 0 0 1 3 0v6'/%3E%3Cpath d='M12 10.5a1.5 1.5 0 0 1 3 0V12'/%3E%3Cpath d='M15 11.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7l-2.2-3.4a1.5 1.5 0 0 1 2.5-1.6L9 15'/%3E%3C/svg%3E"); }
+[data-icon=cloud] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z'/%3E%3C/svg%3E"); }
+[data-icon=unlink] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z'/%3E%3Cpath d='M4 4l16 16'/%3E%3C/svg%3E"); }
+[data-icon=external] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6'/%3E%3Cpath d='M20 4l-9 9'/%3E%3Cpath d='M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
+[data-icon=login] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4'/%3E%3Cpath d='M14 16l4-4-4-4'/%3E%3Cpath d='M18 12H8'/%3E%3C/svg%3E"); }
+[data-icon=logout] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4'/%3E%3Cpath d='M10 16l-4-4 4-4'/%3E%3Cpath d='M6 12h10'/%3E%3C/svg%3E"); }
+[data-icon=mail] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M3 7l9 6 9-6'/%3E%3C/svg%3E"); }
+[data-icon=clock] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 8v4l3 2'/%3E%3C/svg%3E"); }
+[data-icon=flame] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z'/%3E%3C/svg%3E"); }
+.ledrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px); gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.tr { font-weight: 700; margin-left: .15em; }
+.tr.up, #sys .up { color: var(--c-stove); fill: var(--c-stove); }
+.tr.down, #sys .down { color: var(--c-outdoor); fill: var(--c-outdoor); }
+.home .hero .tr { font-size: .45em; vertical-align: .55em; }
+/* The heating system: pipes coloured by water temperature, flow while it moves. */
+#sys { display: block; width: 100%; height: auto; max-height: 440px; margin-top: 6px; }
+#sys text { fill: var(--text); font-size: 11px; }
+#sys .lbl { fill: var(--muted); font-size: 10px; }
+#sys .big { font-size: 15px; font-weight: 700; }
+#sys .house { fill: var(--soft); stroke: var(--line); stroke-width: 1.5; }
+#sys .stove { fill: var(--soft); stroke: var(--text); stroke-width: 1.5; }
+#sys .slab { fill: none; stroke: var(--line); stroke-dasharray: 3 3; }
+#sys .pipe, #sys .flow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#sys .pipe { stroke-width: 8; opacity: .3; }
+#sys .flow { stroke-width: 3; stroke-dasharray: 4 8; animation: flow 1s linear infinite; }
+#sys .flow.still { animation-play-state: paused; opacity: .45; }
+@keyframes flow { to { stroke-dashoffset: -24; } }
+#sys .rad { stroke: var(--text); stroke-width: 1; }
+#sys .pumpc { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+#sys .pumpc.on { stroke: var(--ok); }
+#sys .rotor { stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; }
+#sys .rotor.on { stroke: var(--ok); animation: spin .9s linear infinite; }
+#sys .flame { fill: var(--accent); transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 1.3s ease-in-out infinite alternate; }
+@keyframes flicker { from { transform: scale(1, .9); } to { transform: scale(.94, 1.06); } }
+@media (prefers-reduced-motion: reduce) { #sys .flow, #sys .rotor.on, #sys .flame { animation: none; } }
+/* Feedback while a change is on its way: a bar under the header, a spinner
+   on the button, and a note at the bottom when it takes a while. */
+body.busy header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat; animation: busy 1.2s linear infinite; }
+@keyframes busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+button.wait { cursor: progress; }
+button.wait::after { content: ""; display: inline-block; width: .75em; height: .75em; margin-left: .4em; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%; vertical-align: -.1em; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#busyMsg { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;
+  background: var(--text); color: var(--card); font-size: 14px; padding: 8px 16px; border-radius: 999px; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+@media (prefers-reduced-motion: reduce) { body.busy header::after, button.wait::after { animation-duration: 3s; } }
+/* The remote page (see cloud/) hides what needs someone at home. */
+body.remote .local-only { display: none !important; }
+body.demo #cloudFold, body.demo #ledFold { display: none !important; } /* the test version (demo/shim.js) does not connect */
+@media (max-width: 420px) { #clock { display: none; } }
+@media (min-width: 760px) {
+  main { padding: 16px; gap: 16px; }
+  .card { padding: 16px; }
+  .home { padding: 24px; }
+  .pump .reason { min-height: 2.9em; }
+  #chart { height: 300px; }
+  .settings fieldset { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  thead { display: table-header-group; }
+  tbody tr { display: table-row; }
+  td, th { display: table-cell; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; text-align: left; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; white-space: nowrap; }
+  #sensors td:nth-child(4) { font-size: 16px; font-weight: 600; }
+  #plugs td:nth-child(5) { display: table-cell; white-space: nowrap; }
+  .events li { display: flex; gap: 12px; }
+  .events time { display: inline; min-width: 110px; font-size: 14px; }
+}
+@media (min-width: 1000px) {
+  .home, .more, .alarms, .demo { max-width: 620px; width: 100%; justify-self: center; }
+  .top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-i18n="title">Heating</h1>
+  <span id="status" class="pill" data-i18n="connecting">connecting…</span>
+  <span id="simBadge" class="badge" data-i18n="simulation" hidden>simulation</span>
+  <span class="spacer"></span>
+  <span id="clock" class="muted small"></span>
+  <select id="lang" data-i18n-aria="language" aria-label="Language">
+    <option value="en" title="English">EN</option>
+    <option value="lt" title="Lietuvių">LT</option>
+    <option value="uk" title="Українська">UA</option>
+  </select>
+</header>
+<main>
+  <section id="demoNote" class="card demo" hidden><b data-i18n="demo_b"></b> <span data-i18n="demo_note"></span></section>
+  <section id="alarmCard" class="card alarms" hidden><h2 data-i18n="attention">Needs attention</h2><ul id="alarms"></ul></section>
+
+  <section id="finder" class="card finder local-only" hidden>
+    <div class="row"><h2 data-i18n="find_title">Find a sensor by touch</h2><span class="spacer"></span>
+      <button data-icon="refresh" id="findReset" data-i18n="find_reset">Start over</button><button data-icon="check" id="findDone" class="primary" data-i18n="find_done">Done</button></div>
+    <p class="small muted" data-i18n="find_help"></p>
+    <div id="findRows"></div>
+    <p class="small muted" id="findCount"></p>
+  </section>
+
+  <section class="card home">
+    <div class="label" id="roomLabel">House</div>
+    <div class="hero" id="room">–</div>
+    <div class="state"><span class="dot" id="homeDot"></span><span id="homeState"></span></div>
+    <div class="stepper">
+      <button data-step="room_target" data-by="-0.5" data-i18n-aria="lower" aria-label="Lower">−</button>
+      <div class="set"><div data-i18n="target">Target</div><b id="roomTarget"></b></div>
+      <button data-step="room_target" data-by="0.5" data-i18n-aria="raise" aria-label="Raise">+</button>
+    </div>
+    <div class="sched" id="sched"></div>
+    <div class="stove"><span class="pair"><span class="muted" data-i18n="stove">Stove</span><b id="stoveSmall">–</b></span>
+      <span class="pair" id="outPair" hidden><span class="muted" data-i18n="outside">Outside</span><b id="outSmall"></b><small id="outSrc"></small></span></div>
+    <button id="addLoc" class="link" hidden data-i18n="loc_add"></button>
+  </section>
+
+  <button id="more" class="more" aria-expanded="false"></button>
+
+  <div id="details" hidden>
+    <section class="card" id="sysCard">
+      <h2 data-i18n="system">Heating system</h2>
+      <svg id="sys" viewBox="0 0 360 232" role="img">
+        <path class="house" d="M200 60 L272 24 L344 60 V214 H200 Z"/>
+        <text id="dgRoom" x="272" y="52" text-anchor="middle"></text>
+        <text id="dgOut" x="14" y="26"></text>
+        <rect class="slab" x="206" y="160" width="132" height="50" rx="4"/>
+        <path id="dMainFlowP" class="pipe" d="M88 96 H330"/><path id="dMainFlowF" class="flow" d="M88 96 H330"/>
+        <path id="dMainRetP" class="pipe" d="M330 96 V132 H88"/><path id="dMainRetF" class="flow" d="M330 96 V132 H88"/>
+        <path id="dFloorFlowP" class="pipe" d="M88 168 H214"/><path id="dFloorFlowF" class="flow" d="M88 168 H214"/>
+        <path id="dCoilP" class="pipe" d="M214 168 H330 V180 H214 V192 H330 V204 H214"/><path id="dCoilF" class="flow" d="M214 168 H330 V180 H214 V192 H330 V204 H214"/>
+        <path id="dFloorRetP" class="pipe" d="M214 204 H88"/><path id="dFloorRetF" class="flow" d="M214 204 H88"/>
+        <g id="dRads"><rect class="rad" x="224" y="74" width="26" height="44" rx="3"/><rect class="rad" x="258" y="74" width="26" height="44" rx="3"/><rect class="rad" x="292" y="74" width="26" height="44" rx="3"/></g>
+        <text id="dgRads" class="lbl" x="271" y="70" text-anchor="middle"></text>
+        <text id="dgFloor" class="lbl" x="272" y="225" text-anchor="middle"></text>
+        <rect class="stove" x="14" y="74" width="74" height="140" rx="8"/>
+        <text id="dgStoveL" class="lbl" x="51" y="92" text-anchor="middle"></text>
+        <text id="dgStove" class="big" x="51" y="113" text-anchor="middle"></text>
+        <path id="dgFlame" class="flame" d="M51 196a14 14 0 0 0 14-14c0-9-7-14-9-23-5 5-7 9-7 14-2-2-5-5-5-7-5 5-7 9-7 16a14 14 0 0 0 14 14z"/>
+        <text id="dgMainL" class="lbl" x="144" y="77" text-anchor="middle"></text>
+        <circle id="dgMainC" class="pumpc" cx="144" cy="96" r="13"/><path id="dgMainR" class="rotor" d="M144 89 V103 M138 92.5 L150 99.5 M150 92.5 L138 99.5"/>
+        <text id="dgMainS" x="144" y="122" text-anchor="middle"></text>
+        <text id="dgHouseRet" class="lbl" x="326" y="146" text-anchor="end"></text>
+        <text id="dgFloorL" class="lbl" x="144" y="150" text-anchor="middle"></text>
+        <circle id="dgFloorC" class="pumpc" cx="144" cy="168" r="13"/><path id="dgFloorR" class="rotor" d="M144 161 V175 M138 164.5 L150 171.5 M150 164.5 L138 171.5"/>
+        <text id="dgFloorS" x="144" y="194" text-anchor="middle"></text>
+        <text id="dgFloorSup" class="lbl" x="218" y="157"></text>
+        <text id="dgFloorRet" class="lbl" x="178" y="219" text-anchor="middle"></text>
+      </svg>
+    </section>
+    <div class="top">
+      <section class="card">
+        <div class="prio">
+          <div class="small muted" data-i18n="prio_label">Heat first</div>
+          <div class="seg" id="prio"><button data-prio="house" data-i18n="prio_house"></button><button data-prio="floor" data-i18n="prio_floor"></button><button data-prio="both" data-i18n="prio_both"></button></div>
+          <p class="small muted" id="prioTxt"></p>
+        </div>
+        <div class="tiles">
+          <div class="tile">
+            <div class="label" data-i18n="stove">Stove</div>
+            <div class="val" id="stove">–</div>
+            <div class="bar"><span id="stabBar"></span><b id="stabMark"></b></div>
+            <div class="sub" id="stab"></div>
+          </div>
+          <div class="tile">
+            <div class="label" data-i18n="house_return">House return</div>
+            <div class="val" id="houseRet">–</div>
+            <div class="sub" id="houseSub"></div>
+          </div>
+          <div class="tile">
+            <div class="label" data-i18n="floor_return">Floor return</div>
+            <div class="val" id="floorRet">–</div>
+            <div class="sub" id="floorSub"></div>
+          </div>
+        </div>
+        <div class="target"><span data-i18n="floor_target">Floor target</span>
+          <button data-step="floor_target" data-by="-1" data-i18n-aria="lower" aria-label="Lower">−</button><b id="floorTarget"></b>
+          <button data-step="floor_target" data-by="1" data-i18n-aria="raise" aria-label="Raise">+</button></div>
+        <p class="small muted rules" id="rules"></p>
+      </section>
+      <div style="display:grid;gap:inherit">
+        <section class="pumps">
+          <div class="card pump" id="pump-main"></div>
+          <div class="card pump" id="pump-floor"></div>
+        </section>
+        <section class="card sim" id="simCard" hidden>
+          <div class="row"><h2 data-i18n="simulation_h">Simulation</h2><span class="spacer"></span><span class="small muted" id="fire"></span></div>
+          <div class="small muted" style="margin:4px 0 8px" id="speedTxt"></div>
+          <div class="seg" id="speed"><button data-speed="1">1×</button><button data-speed="10">10×</button><button data-speed="30">30×</button><button data-speed="120">120×</button></div>
+          <div class="acts"><button data-icon="flame" data-sim="wood" data-i18n="add_wood">Add wood</button><button data-sim="overheat" data-i18n="overheat_btn">Overheat 95 °C</button></div>
+          <div class="faults">
+            <label><input type="checkbox" data-fault="sensor:stove"><span data-i18n="f_stove"></span></label>
+            <label><input type="checkbox" data-fault="sensor:floor_return"><span data-i18n="f_floor"></span></label>
+            <label><input type="checkbox" data-fault="sensor:room"><span data-i18n="f_room"></span></label>
+            <label><input type="checkbox" data-fault="plug:main"><span data-i18n="f_plug_main"></span></label>
+            <label><input type="checkbox" data-fault="plug:floor"><span data-i18n="f_plug_floor"></span></label>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="row" style="margin-bottom:6px"><h2 data-i18n="temperatures">Temperatures</h2><span class="spacer"></span>
+        <div class="seg inline-seg" id="range"><button data-h="6"></button><button data-h="24" class="sel"></button><button data-h="48"></button></div>
+      </div>
+      <svg id="chart" role="img"></svg>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <details class="card fold">
+      <summary><h2 data-i18n="sensors">Sensors</h2><span class="sum" id="sensorsSum"></span></summary>
+      <div class="tools"><span id="bus" class="small muted"></span><span class="spacer"></span><button data-icon="hand" id="find" class="local-only" data-i18n="find_btn">Find by touch</button><button data-icon="refresh" id="rescan" data-i18n="search_bus">Search bus</button></div>
+      <table>
+        <thead><tr><th data-i18n="name">Name</th><th data-i18n="role">Role</th><th data-i18n="adjust">Adjust °C</th><th>°C</th><th data-i18n="status">Status</th><th></th></tr></thead>
+        <tbody id="sensors"></tbody>
+      </table>
+    </details>
+
+    <details class="card fold">
+      <summary><h2 data-i18n="plugs">Zigbee plugs</h2><span class="sum" id="plugsSum"></span></summary>
+      <div class="tools"><span id="zb" class="small muted"></span><span class="spacer"></span><button data-icon="link" id="pair" class="primary local-only"></button></div>
+      <table>
+        <thead><tr><th data-i18n="name">Name</th><th data-i18n="device">Device</th><th data-i18n="drives">Drives</th><th data-i18n="status">Status</th><th></th></tr></thead>
+        <tbody id="plugs"></tbody>
+      </table>
+    </details>
+
+    <details class="card fold" id="schedFold">
+      <summary><h2 data-i18n="schedule">Heating schedule</h2><span class="sum" id="schedSum"></span></summary>
+      <label class="check"><input type="checkbox" id="schedOn"><span data-i18n="sch_on">Follow the schedule</span></label>
+      <p class="small muted" data-i18n="sch_help"></p>
+      <div id="periods"></div>
+      <p class="small" id="schedNote" style="color:var(--warn)"></p>
+      <div class="row"><button data-icon="plus" id="addPeriod" data-i18n="sch_add">Add a switch time</button><span class="spacer"></span>
+        <span id="schedMsg" class="small muted"></span><button data-icon="check" id="saveSched" class="primary" data-i18n="sch_save">Save schedule</button></div>
+    </details>
+
+    <details class="card fold" id="locFold">
+      <summary><h2 data-i18n="loc_h">Location and weather</h2><span class="sum" id="locSum"></span></summary>
+      <p class="small muted" data-i18n="loc_help"></p>
+      <div class="row"><input id="locQ" type="text" autocomplete="street-address" style="flex:1 1 200px;width:auto"><button data-icon="search" id="locFind" data-i18n="loc_find">Find</button></div>
+      <div class="row" style="margin-top:8px"><button data-icon="pin" id="locHere" data-i18n="loc_here" hidden></button><span class="spacer"></span><button data-icon="trash" id="locClear" data-i18n="loc_clear" hidden></button></div>
+      <p class="small" id="locCur"></p>
+      <div class="picks" id="locPicks"></div>
+      <p class="small" id="locMsg"></p>
+    </details>
+
+    <details class="card fold">
+      <summary><h2 data-i18n="settings">Settings</h2><span class="sum" data-i18n="settings_sum"></span></summary>
+      <form id="settings" class="settings"></form>
+      <div class="row" style="margin-top:14px"><button data-icon="check" id="saveSettings" class="primary" data-i18n="save_settings">Save settings</button><span id="settingsMsg" class="small muted"></span></div>
+    </details>
+
+    <details class="card fold" id="ledFold">
+      <summary><h2 data-i18n="leds_h">Router lights</h2><span class="sum" id="ledSum"></span></summary>
+      <p class="small muted" data-i18n="leds_help"></p>
+      <div id="ledRows"></div>
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><span id="ledMsg" class="small muted"></span>
+        <button id="saveLeds" class="primary" data-icon="check" data-i18n="save">Save</button></div>
+    </details>
+
+    <details class="card fold">
+      <summary><h2 data-i18n="events">Events</h2><span class="sum" id="eventsSum"></span></summary>
+      <ul class="events" id="events"></ul>
+      <p class="small muted" style="margin:10px 0 0"><span data-i18n="minute_history">Minute history:</span> <a href="/api/export">CSV</a> · <a href="/metrics" data-i18n="metrics">metrics</a></p>
+    </details>
+
+    <details class="card fold local-only" id="cloudFold">
+      <summary><h2 data-i18n="remote">Remote access</h2><span class="sum" id="cloudSum"></span></summary>
+      <p class="small" id="cloudStatus"></p>
+      <label class="small muted" for="owners" data-i18n="cl_owners"></label>
+      <textarea id="owners" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></textarea>
+      <div class="row" style="margin-top:10px" id="cloudOff"><span class="spacer"></span><span id="connectMsg" class="small muted"></span>
+        <button data-icon="cloud" id="connect" class="primary" data-i18n="cl_connect">Connect</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn"><a data-icon="external" id="cloudLink" target="_blank" rel="noopener" data-i18n="cl_page"></a><span class="spacer"></span>
+        <span id="ownersMsg" class="small muted"></span><button data-icon="check" id="saveOwners" class="primary" data-i18n="cl_save">Save</button></div>
+      <div class="row" style="margin-top:10px" id="cloudOn2"><span class="spacer"></span><button data-icon="unlink" id="disconnect" data-i18n="cl_disconnect">Disconnect</button></div>
+    </details>
+  </div>
+</main>
+<div id="busyMsg" role="status" aria-live="polite" hidden></div>
+<script>
+'use strict';
+const L = {
+  en: {
+    leds_h: 'Router lights', led_unused: 'not used', leds_none: 'This device has no lights the controller can use.',
+    leds_help: "Which of the router's lights shows what. Steady: OK or running. Slow blinking: needs attention. Fast blinking: a fail-safe or an alarm. The WLAN light keeps showing the Wi-Fi link to the main router.",
+    led_sensors: 'All sensors', led_sensors_l: 'on: all read · slow: one is missing · fast: no adapter, or none read',
+    led_main: 'House pump', led_floor: 'Floor pump', led_pump_l: 'on: running · slow: its plug does not answer or obey · fast: fail-safe',
+    led_stove: 'Stove hot', led_stove_l: 'on: {0} °C or more · fast: {1} °C or more, overheating',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'on: stick and plugs answer · slow: a plug is silent · fast: stick not ready',
+    led_attention: 'Attention', led_attention_l: 'off: all OK · slow: the page lists a problem · fast: a fail-safe is on',
+    led_remote: 'Remote page', led_remote_l: 'on: connected · slow: cannot reach it · off: not set up',
+    led_state_off: 'off', led_state_on: 'on', led_state_slow: 'blinking', led_state_fast: 'blinking fast',
+    trend_min: 'Warming/cooling arrows look back (min)',
+    system: 'Heating system', radiators: 'Radiators', floor_heat: 'Floor heating', gravity: 'by gravity',
+    saving: 'Saving…', rm_sending: 'Sending to the home controller…', loc_cur: 'Current location: {0}', rm_home: 'At home:', rm_home_pc: 'only on the controller itself',
+    outside: 'Outside', out_weather: 'weather', out_sensor: 'sensor', r_weather: 'Outside (weather)',
+    loc_add: 'Add the address to show the outside temperature', loc_h: 'Location and weather',
+    loc_help: 'The address is looked up with OpenStreetMap, and the outside temperature for it comes from Open-Meteo. Only the town and a position rounded to about 1 km are kept.',
+    loc_ph: 'Street and town', loc_find: 'Find', loc_here: "Use this device's location", loc_clear: 'Remove',
+    loc_pick: 'Choose the right one:', loc_nothing: 'Nothing found. Try the town or village name.', loc_none: 'not set', loc_failed: 'The address search did not answer: {0}',
+    cl_connect_help: 'Connect this controller to the remote page. The people listed can then see and change it from anywhere, after signing in with Google or an e-mail link.',
+    cl_connect: 'Connect', cl_connecting: 'Connecting…', cl_disconnect: 'Disconnect',
+    cl_disconnect_q: 'Disconnect from the remote page? It stops working for this house; what was uploaded stays in Firebase.',
+    schedule: 'Heating schedule', sch_on: 'Follow the schedule',
+    sch_help: 'From each switch time on, the house target is the one set there, until the next. The −/+ buttons on the home screen change it until the next switch.',
+    sch_at: 'Time', sch_target: 'House °C', sch_add: 'Add a switch time', sch_save: 'Save schedule', sch_none: 'No switch times yet.', sch_remove: 'Remove',
+    sch_sum_on: 'on, {0} switch times', sch_sum_off: 'off', sch_until: 'Schedule: until {0}, then {1} °C', sch_held: 'Set by hand until {0}',
+    sch_resume: 'Back to schedule', sch_no_clock: "Schedule paused: the controller's clock is not set yet", wd: 'Mo,Tu,We,Th,Fr,Sa,Su',
+    remote: 'Remote access', cl_off: 'not set up', cl_ok: 'connected', cl_bad: 'no connection',
+    cl_status: '{0} · last contact {1}',
+    cl_owners: 'E-mail addresses that may use the remote page, one per line', cl_save: 'Save', cl_page: 'Open the remote page',
+    rm_signin: 'Sign in to see the house', rm_google: 'Sign in with Google', rm_email: 'E-mail address', rm_link: 'Email me a sign-in link',
+    rm_link_sent: 'Check your mailbox and open the link on this device.', rm_not_owner: '{0} may not use this house. Add the address on the page at home, under Remote access.',
+    rm_as: 'Signed in as {0}', rm_out: 'Sign out', rm_updated: 'updated {0}', rm_stale: 'The home controller last answered {0}.', rm_wait: 'Waiting for the home controller…',
+    rm_timeout: 'The home controller did not answer in time. If it connects within 15 minutes, the change still applies.', rm_local: 'Only on the page at home',
+    rm_logs: 'Older events', rm_day: 'Day', rm_no_events: 'No events that day',
+    title: 'Heating', connecting: 'connecting…', simulation: 'simulation', language: 'Language',
+    all_ok: 'all OK', problem_1: '1 problem', problems: '{0} problems', unreachable: 'controller not reachable',
+    demo_b: 'Test version.', demo_note: 'The stove, sensors and plugs are simulated in your browser and time runs faster. Nothing here controls real equipment; reloading the page starts over.',
+    attention: 'Needs attention', house: 'House', target: 'Target', lower: 'Lower', raise: 'Raise', stove: 'Stove',
+    details: 'Details', hide_details: 'Hide details',
+    st_no_room: 'No room sensor', st_safety: 'Safety: main pump running', st_warm: 'Warm enough, heating paused',
+    st_both: 'Heating the house and the floor', st_heating: 'Heating the house', st_waiting: 'Waiting for the stove to heat up', st_paused: 'Heating paused',
+    floor_return: 'Floor return', floor_target: 'Floor target', steady: 'steady {0}% · needs {1}%', watching: 'watching the fire',
+    above_target: 'above target', target_val: 'target {0} °C', no_sensor: 'no sensor',
+    rules: 'Both pumps pause when the house reaches {0} °C and resume at {1} °C. The floor pump stops above {2} °C return and restarts at {3} °C. At {4} °C the main pump runs regardless.',
+    pump_main: 'Main pump', pump_floor: 'Floor pump', on: 'ON', off: 'OFF', waiting: 'waiting', for: 'for {0}', min: '{0} min', hours: '{0} h', safety: 'safety',
+    no_plug: 'no plug assigned', plug_silent: 'plug not answering', relay_on: 'plug relay on', relay_off: 'plug relay off', plug_online: 'plug online',
+    simulation_h: 'Simulation', sim_text: 'Stove, sensors and plugs are simulated.', sim_real: 'Time runs at real speed.', sim_fast: 'Time runs {0}× faster.',
+    fire: 'fire {0} kW', fire_out: 'fire out', add_wood: 'Add wood', overheat_btn: 'Overheat 95 °C',
+    f_stove: 'Stove sensor disconnected', f_floor: 'Floor return sensor disconnected', f_room: 'Living room sensor disconnected',
+    f_plug_main: 'Main pump plug unplugged', f_plug_floor: 'Floor pump plug unplugged',
+    temperatures: 'Temperatures', no_history: 'No history yet', band_main: 'Main', band_floor: 'Floor', h: '{0} h',
+    sensors: 'Sensors', found: '{0} found', all_reading: 'all reading', not_reading: '{0} not reading', search_bus: 'Search bus',
+    name: 'Name', role: 'Role', adjust: 'Adjust °C', status: 'Status', name_ph: 'name', adjust_ph: 'adjust ±°C', save: 'Save',
+    s_ago: '{0} s ago', min_ago: '{0} min ago', h_ago: '{0} h ago', never: 'never', not_on_bus: 'not found on the bus', parasite: 'parasite power',
+    no_sensors: 'No sensors found. Check the wiring, then press “Search bus”.',
+    r_: '—', r_stove: 'Stove flow', r_stove_return: 'Stove return', r_floor_supply: 'Floor supply', r_floor_return: 'Floor return', r_room: 'Room', r_outdoor: 'Outdoor', r_house_return: 'House return',
+    plugs: 'Zigbee plugs', paired: '{0} paired', all_online: 'all online', not_answering: '{0} not answering', channel: 'channel {0}',
+    pairing_open: 'pairing open, {0} s left', pair: 'Pair a plug', pairing: 'Pairing…', device: 'Device', drives: 'Drives', not_used: 'Not used',
+    online: 'online', not_heard: 'not heard from', relay: 'relay {0}', relay_is_on: 'on', relay_is_off: 'off', link: 'link {0}', remove: 'Remove',
+    remove_confirm: 'Remove this plug from the list? It stays paired until you reset it.',
+    no_plugs: 'No plugs yet. Press “Pair a plug”, then hold the plug’s button until its light blinks.',
+    settings: 'Settings', settings_sum: 'thresholds, targets, timing', save_settings: 'Save settings', saved: 'Saved.', fill_all: 'Fill in every setting',
+    g_stove: 'Stove and main pump', g_floor: 'Floor heating', g_house: 'House', g_sensors: 'Sensors', g_order: 'Heating order',
+    main_on: 'Main pump starts at (°C)', main_off: 'Main pump stops below (°C)', overheat: 'Overheat: main pump forced on at (°C)',
+    min_run_sec: 'Minimum run, both pumps (min)', floor_target_l: 'Floor return target (°C)', floor_band: 'Restarts this far below target (°C)',
+    stable_window_min: 'Steady-fire window (min)', stable_fraction: 'Steady fire: share of window hot (%)', min_rest_sec: 'Floor pump minimum rest (min)',
+    room_target: 'House target (°C)', room_band: 'Heating resumes this far below (°C)',
+    read_interval_sec: 'Read the sensors every (s)', sensor_timeout_sec: 'Sensor counts as failed after (s)',
+    prio_label: 'Heat first', prio_house: 'House', prio_floor: 'Floor', prio_both: 'Both',
+    prio_house_txt: 'Floor heating starts once the house return reaches {0} °C.', prio_floor_txt: 'House heating starts once the floor return reaches {0} °C.',
+    prio_both_txt: 'Both start together when the stove reaches {0} °C.', house_return: 'House return', ready_at: 'ready at {0} °C',
+    house_return_ready: 'House first: floor waits for house return (°C)', floor_return_ready: 'Floor first: house waits for floor return (°C)',
+    st_house_first: 'Heating the house first', st_floor_first: 'Heating the floor first', st_floor: 'Heating the floor',
+    find_btn: 'Find by touch', find_title: 'Find a sensor by touch',
+    find_help: 'Hold one sensor in your hand. Its row lights up within a few seconds. A sensor whose row never lights up is not connected. Sensors are read every second while this is open.',
+    find_count: '{0} sensors answer.', find_reset: 'Start over', find_done: 'Done', find_this: 'this one', find_errors: '{0} errors',
+    find_silent: 'not answering', sensor_n: 'Sensor {0}',
+    events: 'Events', minute_history: 'Minute history:', metrics: 'metrics',
+  },
+  lt: {
+    leds_h: 'Maršrutizatoriaus lemputės', led_unused: 'nenaudojama', leds_none: 'Šiame įrenginyje nėra lempučių, kurias valdiklis galėtų naudoti.',
+    leds_help: 'Kuri maršrutizatoriaus lemputė ką rodo. Šviečia: viskas gerai arba veikia. Lėtai mirksi: reikia dėmesio. Greitai mirksi: apsauginis režimas arba pavojus. WLAN lemputė ir toliau rodo „Wi-Fi“ ryšį su pagrindiniu maršrutizatoriumi.',
+    led_sensors: 'Visi jutikliai', led_sensors_l: 'šviečia: visi matuoja · lėtai: vieno trūksta · greitai: nėra adapterio arba nė vienas nematuoja',
+    led_main: 'Namų siurblys', led_floor: 'Grindų siurblys', led_pump_l: 'šviečia: veikia · lėtai: kištukas neatsako arba nevykdo · greitai: apsauginis režimas',
+    led_stove: 'Katilas įkaitęs', led_stove_l: 'šviečia: {0} °C ar daugiau · greitai: {1} °C ar daugiau, perkaista',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'šviečia: adapteris ir kištukai atsako · lėtai: kištukas tyli · greitai: adapteris neparuoštas',
+    led_attention: 'Dėmesio', led_attention_l: 'nešviečia: viskas gerai · lėtai: puslapyje nurodyta problema · greitai: įjungtas apsauginis režimas',
+    led_remote: 'Nuotolinis puslapis', led_remote_l: 'šviečia: prisijungta · lėtai: nepasiekiamas · nešviečia: nenustatyta',
+    led_state_off: 'nešviečia', led_state_on: 'šviečia', led_state_slow: 'mirksi', led_state_fast: 'greitai mirksi',
+    trend_min: 'Šilimo / vėsimo rodyklės žiūri atgal (min.)',
+    system: 'Šildymo sistema', radiators: 'Radiatoriai', floor_heat: 'Grindų šildymas', gravity: 'savitaka',
+    saving: 'Išsaugoma…', rm_sending: 'Siunčiama namų valdikliui…', loc_cur: 'Dabartinė vieta: {0}', rm_home: 'Namuose:', rm_home_pc: 'tik pačiame valdiklyje',
+    outside: 'Lauke', out_weather: 'orai', out_sensor: 'jutiklis', r_weather: 'Lauke (orai)',
+    loc_add: 'Pridėkite adresą, kad matytumėte lauko temperatūrą', loc_h: 'Vieta ir orai',
+    loc_help: 'Adresas ieškomas per OpenStreetMap, o lauko temperatūra gaunama iš Open-Meteo. Saugomas tik miestas ir maždaug 1 km tikslumo padėtis.',
+    loc_ph: 'Gatvė ir miestas', loc_find: 'Ieškoti', loc_here: 'Naudoti šio įrenginio vietą', loc_clear: 'Pašalinti',
+    loc_pick: 'Pasirinkite tinkamą:', loc_nothing: 'Nieko nerasta. Pabandykite miesto ar kaimo pavadinimą.', loc_none: 'nenustatyta', loc_failed: 'Adresų paieška neatsakė: {0}',
+    cl_connect_help: 'Prijunkite šį valdiklį prie nuotolinio puslapio. Tada nurodyti žmonės galės jį matyti ir keisti iš bet kur, prisijungę su Google arba el. pašto nuoroda.',
+    cl_connect: 'Prijungti', cl_connecting: 'Jungiama…', cl_disconnect: 'Atjungti',
+    cl_disconnect_q: 'Atjungti nuo nuotolinio puslapio? Šiems namams jis nebeveiks; įkelti duomenys liks Firebase.',
+    schedule: 'Šildymo tvarkaraštis', sch_on: 'Laikytis tvarkaraščio',
+    sch_help: 'Nuo kiekvieno perjungimo laiko galioja ten nustatyta namų temperatūra, iki kito perjungimo. Mygtukai −/+ pagrindiniame ekrane ją pakeičia iki kito perjungimo.',
+    sch_at: 'Laikas', sch_target: 'Namai °C', sch_add: 'Pridėti perjungimą', sch_save: 'Išsaugoti tvarkaraštį', sch_none: 'Perjungimų dar nėra.', sch_remove: 'Pašalinti',
+    sch_sum_on: 'įjungtas, perjungimų: {0}', sch_sum_off: 'išjungtas', sch_until: 'Tvarkaraštis: iki {0}, po to {1} °C', sch_held: 'Pakeista rankiniu būdu iki {0}',
+    sch_resume: 'Grįžti prie tvarkaraščio', sch_no_clock: 'Tvarkaraštis sustabdytas: valdiklio laikrodis dar nenustatytas', wd: 'Pr,An,Tr,Kt,Pn,Št,Sk',
+    remote: 'Nuotolinė prieiga', cl_off: 'nenustatyta', cl_ok: 'prisijungta', cl_bad: 'nėra ryšio',
+    cl_status: '{0} · paskutinis ryšys {1}',
+    cl_owners: 'El. pašto adresai, kuriems leidžiama naudotis nuotoliniu puslapiu, po vieną eilutėje', cl_save: 'Išsaugoti', cl_page: 'Atidaryti nuotolinį puslapį',
+    rm_signin: 'Prisijunkite, kad matytumėte namus', rm_google: 'Prisijungti su Google', rm_email: 'El. pašto adresas', rm_link: 'Atsiųsti prisijungimo nuorodą',
+    rm_link_sent: 'Patikrinkite paštą ir atidarykite nuorodą šiame įrenginyje.', rm_not_owner: '{0} negali naudotis šiais namais. Pridėkite adresą namų puslapyje, skiltyje „Nuotolinė prieiga“.',
+    rm_as: 'Prisijungta kaip {0}', rm_out: 'Atsijungti', rm_updated: 'atnaujinta {0}', rm_stale: 'Namų valdiklis paskutinį kartą atsakė {0}.', rm_wait: 'Laukiama namų valdiklio…',
+    rm_timeout: 'Namų valdiklis laiku neatsakė. Jei jis prisijungs per 15 minučių, pakeitimas vis tiek bus pritaikytas.', rm_local: 'Tik namų puslapyje',
+    rm_logs: 'Senesni įvykiai', rm_day: 'Diena', rm_no_events: 'Tą dieną įvykių nebuvo',
+    title: 'Šildymas', connecting: 'jungiamasi…', simulation: 'simuliacija', language: 'Kalba',
+    all_ok: 'viskas gerai', problem_1: '1 problema', problems: 'Problemų: {0}', unreachable: 'valdiklis nepasiekiamas',
+    demo_b: 'Bandomoji versija.', demo_note: 'Katilas, jutikliai ir kištukai simuliuojami jūsų naršyklėje, o laikas bėga greičiau. Čia niekas nevaldo tikros įrangos; perkrovus puslapį viskas prasideda iš naujo.',
+    attention: 'Reikia dėmesio', house: 'Namai', target: 'Norima', lower: 'Mažinti', raise: 'Didinti', stove: 'Katilas',
+    details: 'Daugiau', hide_details: 'Slėpti',
+    st_no_room: 'Nėra patalpos jutiklio', st_safety: 'Saugumas: veikia pagrindinis siurblys', st_warm: 'Pakankamai šilta, šildymas pristabdytas',
+    st_both: 'Šildomi namai ir grindys', st_heating: 'Šildomi namai', st_waiting: 'Laukiama, kol įkais katilas', st_paused: 'Šildymas pristabdytas',
+    floor_return: 'Grindų grįžtamasis', floor_target: 'Grindų norima', steady: 'stabilu {0} % · reikia {1} %', watching: 'stebimas degimas',
+    above_target: 'virš normos', target_val: 'norima {0} °C', no_sensor: 'nėra jutiklio',
+    rules: 'Abu siurbliai sustoja, kai namuose pasiekiama {0} °C, ir vėl įsijungia nukritus iki {1} °C. Grindų siurblys sustoja, kai grįžtamasis vanduo viršija {2} °C, ir vėl įsijungia nukritus iki {3} °C. Pasiekus {4} °C pagrindinis siurblys veikia bet kuriuo atveju.',
+    pump_main: 'Pagrindinis siurblys', pump_floor: 'Grindų siurblys', on: 'VEIKIA', off: 'STOVI', waiting: 'laukia', for: 'jau {0}', min: '{0} min.', hours: '{0} val.', safety: 'saugumas',
+    no_plug: 'nepriskirtas kištukas', plug_silent: 'kištukas neatsako', relay_on: 'kištuko relė įjungta', relay_off: 'kištuko relė išjungta', plug_online: 'kištukas pasiekiamas',
+    simulation_h: 'Simuliacija', sim_text: 'Katilas, jutikliai ir kištukai simuliuojami.', sim_real: 'Laikas bėga realiu greičiu.', sim_fast: 'Laikas bėga {0}× greičiau.',
+    fire: 'ugnis {0} kW', fire_out: 'ugnis užgesusi', add_wood: 'Įmesti malkų', overheat_btn: 'Perkaitinti iki 95 °C',
+    f_stove: 'Atjungtas katilo jutiklis', f_floor: 'Atjungtas grindų grįžtamojo jutiklis', f_room: 'Atjungtas svetainės jutiklis',
+    f_plug_main: 'Ištrauktas pagrindinio siurblio kištukas', f_plug_floor: 'Ištrauktas grindų siurblio kištukas',
+    temperatures: 'Temperatūros', no_history: 'Istorijos dar nėra', band_main: 'Pagr.', band_floor: 'Grind.', h: '{0} val.',
+    sensors: 'Jutikliai', found: 'rasta: {0}', all_reading: 'visi matuoja', not_reading: 'neveikia: {0}', search_bus: 'Ieškoti jutiklių',
+    name: 'Pavadinimas', role: 'Paskirtis', adjust: 'Pataisa °C', status: 'Būsena', name_ph: 'pavadinimas', adjust_ph: 'pataisa ±°C', save: 'Išsaugoti',
+    s_ago: 'prieš {0} s', min_ago: 'prieš {0} min.', h_ago: 'prieš {0} val.', never: 'niekada', not_on_bus: 'nerastas magistralėje', parasite: 'parazitinis maitinimas',
+    no_sensors: 'Jutiklių nerasta. Patikrinkite laidus ir paspauskite „Ieškoti jutiklių“.',
+    r_: '—', r_stove: 'Katilo paduodamasis', r_stove_return: 'Katilo grįžtamasis', r_floor_supply: 'Grindų paduodamasis', r_floor_return: 'Grindų grįžtamasis', r_room: 'Patalpa', r_outdoor: 'Lauke', r_house_return: 'Namų grįžtamasis',
+    plugs: 'Zigbee kištukai', paired: 'susieta: {0}', all_online: 'visi pasiekiami', not_answering: 'neatsako: {0}', channel: 'kanalas {0}',
+    pairing_open: 'susiejimas atidarytas, liko {0} s', pair: 'Susieti kištuką', pairing: 'Susiejama…', device: 'Įrenginys', drives: 'Valdo', not_used: 'Nenaudojamas',
+    online: 'pasiekiamas', not_heard: 'negauta žinių', relay: 'relė {0}', relay_is_on: 'įjungta', relay_is_off: 'išjungta', link: 'ryšys {0}', remove: 'Pašalinti',
+    remove_confirm: 'Pašalinti šį kištuką iš sąrašo? Jis liks susietas, kol jo neatstatysite.',
+    no_plugs: 'Kištukų dar nėra. Paspauskite „Susieti kištuką“, tada laikykite kištuko mygtuką, kol ims mirksėti lemputė.',
+    settings: 'Nustatymai', settings_sum: 'ribos, norimos temperatūros, laikai', save_settings: 'Išsaugoti nustatymus', saved: 'Išsaugota.', fill_all: 'Užpildykite visus laukus',
+    g_stove: 'Katilas ir pagrindinis siurblys', g_floor: 'Grindų šildymas', g_house: 'Namai', g_sensors: 'Jutikliai', g_order: 'Šildymo eiliškumas',
+    main_on: 'Pagrindinis siurblys įsijungia nuo (°C)', main_off: 'Pagrindinis siurblys išsijungia žemiau (°C)', overheat: 'Perkaitimas: pagrindinis siurblys priverstinai įjungiamas nuo (°C)',
+    min_run_sec: 'Minimalus veikimo laikas, abu siurbliai (min.)', floor_target_l: 'Grindų grįžtamojo norima (°C)', floor_band: 'Vėl įsijungia tiek žemiau normos (°C)',
+    stable_window_min: 'Stabilaus degimo laikotarpis (min.)', stable_fraction: 'Stabilus degimas: karšto laiko dalis (%)', min_rest_sec: 'Grindų siurblio minimali pertrauka (min.)',
+    room_target: 'Norima namų temperatūra (°C)', room_band: 'Šildymas atsinaujina tiek žemiau (°C)',
+    read_interval_sec: 'Matuoti kas (s)', sensor_timeout_sec: 'Jutiklis laikomas sugedusiu po (s)',
+    prio_label: 'Pirmiausia šildyti', prio_house: 'Namus', prio_floor: 'Grindis', prio_both: 'Abu',
+    prio_house_txt: 'Grindų šildymas įsijungia, kai namų grįžtamasis vanduo pasiekia {0} °C.', prio_floor_txt: 'Namų šildymas įsijungia, kai grindų grįžtamasis vanduo pasiekia {0} °C.',
+    prio_both_txt: 'Abu įsijungia kartu, kai katilas pasiekia {0} °C.', house_return: 'Namų grįžtamasis', ready_at: 'paruošta nuo {0} °C',
+    house_return_ready: 'Pirma namai: grindys laukia namų grįžtamojo (°C)', floor_return_ready: 'Pirma grindys: namai laukia grindų grįžtamojo (°C)',
+    st_house_first: 'Pirmiausia šildomi namai', st_floor_first: 'Pirmiausia šildomos grindys', st_floor: 'Šildomos grindys',
+    find_btn: 'Rasti prisilietus', find_title: 'Raskite jutiklį prisilietę',
+    find_help: 'Paimkite vieną jutiklį į ranką. Per kelias sekundes jo eilutė pasižymės. Jutiklis, kurio eilutė niekada nepasižymi, neprijungtas. Kol tai atidaryta, jutikliai matuojami kas sekundę.',
+    find_count: 'Atsako jutiklių: {0}.', find_reset: 'Iš naujo', find_done: 'Baigti', find_this: 'šis', find_errors: 'klaidų: {0}',
+    find_silent: 'neatsako', sensor_n: 'Jutiklis {0}',
+    events: 'Įvykiai', minute_history: 'Minutinė istorija:', metrics: 'metrikos',
+  },
+  uk: {
+    leds_h: 'Індикатори маршрутизатора', led_unused: 'не використовується', leds_none: 'На цьому пристрої немає індикаторів, якими може керувати контролер.',
+    leds_help: "Який індикатор маршрутизатора що показує. Світиться: усе гаразд або працює. Повільно блимає: потрібна увага. Швидко блимає: аварійний режим або тривога. Індикатор WLAN і далі показує зв'язок Wi-Fi з основним маршрутизатором.",
+    led_sensors: 'Усі датчики', led_sensors_l: 'світиться: усі вимірюють · повільно: одного бракує · швидко: немає адаптера або жоден не вимірює',
+    led_main: 'Насос будинку', led_floor: 'Насос підлоги', led_pump_l: 'світиться: працює · повільно: розетка не відповідає або не виконує · швидко: аварійний режим',
+    led_stove: 'Котел нагрітий', led_stove_l: 'світиться: {0} °C і більше · швидко: {1} °C і більше, перегрів',
+    led_zigbee: 'Zigbee', led_zigbee_l: 'світиться: адаптер і розетки відповідають · повільно: розетка мовчить · швидко: адаптер не готовий',
+    led_attention: 'Увага', led_attention_l: 'не світиться: усе гаразд · повільно: на сторінці є проблема · швидко: увімкнено аварійний режим',
+    led_remote: 'Віддалена сторінка', led_remote_l: "світиться: з'єднано · повільно: недоступна · не світиться: не налаштовано",
+    led_state_off: 'не світиться', led_state_on: 'світиться', led_state_slow: 'блимає', led_state_fast: 'швидко блимає',
+    trend_min: 'Стрілки нагрівання / охолодження: період (хв)',
+    system: 'Система опалення', radiators: 'Радіатори', floor_heat: 'Тепла підлога', gravity: 'самопливом',
+    saving: 'Збереження…', rm_sending: 'Надсилання контролеру вдома…', loc_cur: 'Поточне місце: {0}', rm_home: 'Удома:', rm_home_pc: 'лише на самому контролері',
+    outside: 'Надворі', out_weather: 'погода', out_sensor: 'датчик', r_weather: 'Надворі (погода)',
+    loc_add: 'Додайте адресу, щоб бачити температуру надворі', loc_h: 'Місце і погода',
+    loc_help: 'Адресу шукають через OpenStreetMap, а температуру надворі для неї беруть з Open-Meteo. Зберігається лише місто й положення з точністю близько 1 км.',
+    loc_ph: 'Вулиця і місто', loc_find: 'Знайти', loc_here: 'Використати місце цього пристрою', loc_clear: 'Видалити',
+    loc_pick: 'Виберіть потрібне:', loc_nothing: 'Нічого не знайдено. Спробуйте назву міста чи села.', loc_none: 'не встановлено', loc_failed: 'Пошук адрес не відповів: {0}',
+    cl_connect_help: "Під'єднайте цей контролер до віддаленої сторінки. Тоді вказані люди зможуть бачити й змінювати його звідусіль, увійшовши через Google або посилання з пошти.",
+    cl_connect: "Під'єднати", cl_connecting: "Під'єднання…", cl_disconnect: "Від'єднати",
+    cl_disconnect_q: "Від'єднати від віддаленої сторінки? Для цього будинку вона перестане працювати; завантажені дані залишаться у Firebase.",
+    schedule: 'Розклад опалення', sch_on: 'Дотримуватися розкладу',
+    sch_help: 'З кожного часу перемикання діє встановлена там температура в будинку — до наступного перемикання. Кнопки −/+ на головному екрані змінюють її до наступного перемикання.',
+    sch_at: 'Час', sch_target: 'Будинок °C', sch_add: 'Додати перемикання', sch_save: 'Зберегти розклад', sch_none: 'Перемикань ще немає.', sch_remove: 'Видалити',
+    sch_sum_on: 'увімкнено, перемикань: {0}', sch_sum_off: 'вимкнено', sch_until: 'Розклад: до {0}, потім {1} °C', sch_held: 'Змінено вручну до {0}',
+    sch_resume: 'Повернутися до розкладу', sch_no_clock: 'Розклад призупинено: годинник контролера ще не встановлено', wd: 'Пн,Вт,Ср,Чт,Пт,Сб,Нд',
+    remote: 'Віддалений доступ', cl_off: 'не налаштовано', cl_ok: "з'єднано", cl_bad: "немає з'єднання",
+    cl_status: "{0} · останній зв'язок {1}",
+    cl_owners: 'Адреси електронної пошти, яким дозволено віддалену сторінку, по одній у рядку', cl_save: 'Зберегти', cl_page: 'Відкрити віддалену сторінку',
+    rm_signin: 'Увійдіть, щоб бачити будинок', rm_google: 'Увійти через Google', rm_email: 'Адреса електронної пошти', rm_link: 'Надіслати посилання для входу',
+    rm_link_sent: 'Перевірте пошту й відкрийте посилання на цьому пристрої.', rm_not_owner: '{0} не має доступу до цього будинку. Додайте адресу на сторінці вдома, у розділі «Віддалений доступ».',
+    rm_as: 'Ви увійшли як {0}', rm_out: 'Вийти', rm_updated: 'оновлено {0}', rm_stale: 'Контролер удома востаннє відповів {0}.', rm_wait: 'Очікування контролера вдома…',
+    rm_timeout: "Контролер удома не відповів вчасно. Якщо він з'єднається протягом 15 хвилин, зміну все одно буде застосовано.", rm_local: 'Лише на сторінці вдома',
+    rm_logs: 'Старіші події', rm_day: 'День', rm_no_events: 'Того дня подій не було',
+    title: 'Опалення', connecting: 'підключення…', simulation: 'симуляція', language: 'Мова',
+    all_ok: 'усе гаразд', problem_1: '1 проблема', problems: 'Проблем: {0}', unreachable: 'контролер недоступний',
+    demo_b: 'Тестова версія.', demo_note: 'Котел, датчики й розетки симулюються у вашому браузері, а час іде швидше. Тут ніщо не керує справжнім обладнанням; після перезавантаження сторінки все починається спочатку.',
+    attention: 'Потребує уваги', house: 'Будинок', target: 'Бажана', lower: 'Зменшити', raise: 'Збільшити', stove: 'Котел',
+    details: 'Детальніше', hide_details: 'Сховати',
+    st_no_room: 'Немає датчика кімнати', st_safety: 'Безпека: працює основний насос', st_warm: 'Достатньо тепло, опалення призупинено',
+    st_both: 'Опалюються будинок і підлога', st_heating: 'Опалюється будинок', st_waiting: 'Очікування, поки нагріється котел', st_paused: 'Опалення призупинено',
+    floor_return: 'Зворотна лінія підлоги', floor_target: 'Бажана для підлоги', steady: 'стабільно {0}% · потрібно {1}%', watching: 'спостереження за горінням',
+    above_target: 'вище бажаної', target_val: 'бажана {0} °C', no_sensor: 'немає датчика',
+    rules: 'Обидва насоси зупиняються, коли в будинку {0} °C, і вмикаються знову при {1} °C. Насос підлоги зупиняється, коли зворотна лінія вища за {2} °C, і вмикається знову при {3} °C. При {4} °C основний насос працює за будь-яких умов.',
+    pump_main: 'Основний насос', pump_floor: 'Насос підлоги', on: 'ПРАЦЮЄ', off: 'СТОЇТЬ', waiting: 'очікує', for: 'вже {0}', min: '{0} хв', hours: '{0} год', safety: 'безпека',
+    no_plug: 'не призначено розетку', plug_silent: 'розетка не відповідає', relay_on: 'реле розетки увімкнено', relay_off: 'реле розетки вимкнено', plug_online: "розетка на зв'язку",
+    simulation_h: 'Симуляція', sim_text: 'Котел, датчики й розетки симульовано.', sim_real: 'Час іде з реальною швидкістю.', sim_fast: 'Час прискорено в {0}×.',
+    fire: 'вогонь {0} кВт', fire_out: 'вогонь згас', add_wood: 'Підкинути дров', overheat_btn: 'Перегріти до 95 °C',
+    f_stove: "Датчик котла від'єднано", f_floor: "Датчик зворотної лінії підлоги від'єднано", f_room: "Датчик вітальні від'єднано",
+    f_plug_main: 'Розетку основного насоса вимкнено з мережі', f_plug_floor: 'Розетку насоса підлоги вимкнено з мережі',
+    temperatures: 'Температури', no_history: 'Історії ще немає', band_main: 'Осн.', band_floor: 'Підл.', h: '{0} год',
+    sensors: 'Датчики', found: 'знайдено: {0}', all_reading: 'усі працюють', not_reading: 'не працюють: {0}', search_bus: 'Шукати датчики',
+    name: 'Назва', role: 'Роль', adjust: 'Поправка °C', status: 'Стан', name_ph: 'назва', adjust_ph: 'поправка ±°C', save: 'Зберегти',
+    s_ago: '{0} с тому', min_ago: '{0} хв тому', h_ago: '{0} год тому', never: 'ніколи', not_on_bus: 'не знайдено на шині', parasite: 'паразитне живлення',
+    no_sensors: "Датчиків не знайдено. Перевірте з'єднання й натисніть «Шукати датчики».",
+    r_: '—', r_stove: 'Подача котла', r_stove_return: 'Зворотна лінія котла', r_floor_supply: 'Подача підлоги', r_floor_return: 'Зворотна лінія підлоги', r_room: 'Кімната', r_outdoor: 'Надворі', r_house_return: 'Зворотна лінія будинку',
+    plugs: 'Zigbee-розетки', paired: 'сполучено: {0}', all_online: "усі на зв'язку", not_answering: 'не відповідають: {0}', channel: 'канал {0}',
+    pairing_open: 'сполучення відкрите, залишилось {0} с', pair: 'Додати розетку', pairing: 'Сполучення…', device: 'Пристрій', drives: 'Керує', not_used: 'Не використовується',
+    online: "на зв'язку", not_heard: "немає зв'язку", relay: 'реле {0}', relay_is_on: 'увімкнено', relay_is_off: 'вимкнено', link: "зв'язок {0}", remove: 'Видалити',
+    remove_confirm: 'Видалити цю розетку зі списку? Вона залишиться сполученою, доки ви її не скинете.',
+    no_plugs: 'Розеток ще немає. Натисніть «Додати розетку», потім утримуйте кнопку розетки, доки не заблимає індикатор.',
+    settings: 'Налаштування', settings_sum: 'пороги, бажані температури, час', save_settings: 'Зберегти налаштування', saved: 'Збережено.', fill_all: 'Заповніть усі поля',
+    g_stove: 'Котел і основний насос', g_floor: 'Тепла підлога', g_house: 'Будинок', g_sensors: 'Датчики', g_order: 'Порядок опалення',
+    main_on: 'Основний насос вмикається з (°C)', main_off: 'Основний насос вимикається нижче (°C)', overheat: 'Перегрів: основний насос примусово вмикається з (°C)',
+    min_run_sec: 'Мінімальна робота, обидва насоси (хв)', floor_target_l: 'Бажана зворотна лінія підлоги (°C)', floor_band: 'Знову вмикається на стільки нижче (°C)',
+    stable_window_min: 'Вікно стабільного горіння (хв)', stable_fraction: 'Стабільне горіння: частка гарячого часу (%)', min_rest_sec: 'Мінімальна пауза насоса підлоги (хв)',
+    room_target: 'Бажана температура в будинку (°C)', room_band: 'Опалення відновлюється на стільки нижче (°C)',
+    read_interval_sec: 'Вимірювати кожні (с)', sensor_timeout_sec: 'Датчик вважається несправним через (с)',
+    prio_label: 'Спочатку опалювати', prio_house: 'Будинок', prio_floor: 'Підлогу', prio_both: 'Обидва',
+    prio_house_txt: 'Тепла підлога вмикається, коли зворотна лінія будинку досягне {0} °C.', prio_floor_txt: 'Опалення будинку вмикається, коли зворотна лінія підлоги досягне {0} °C.',
+    prio_both_txt: 'Обидва вмикаються разом, коли котел досягне {0} °C.', house_return: 'Зворотна лінія будинку', ready_at: 'готово з {0} °C',
+    house_return_ready: 'Спочатку будинок: підлога чекає на зворотну лінію будинку (°C)', floor_return_ready: 'Спочатку підлога: будинок чекає на зворотну лінію підлоги (°C)',
+    st_house_first: 'Спочатку опалюється будинок', st_floor_first: 'Спочатку опалюється підлога', st_floor: 'Опалюється підлога',
+    find_btn: 'Знайти дотиком', find_title: 'Знайдіть датчик дотиком',
+    find_help: "Візьміть один датчик у руку. За кілька секунд його рядок підсвітиться. Датчик, рядок якого ніколи не підсвічується, не під'єднано. Поки це відкрито, датчики вимірюються щосекунди.",
+    find_count: 'Відповідає датчиків: {0}.', find_reset: 'Спочатку', find_done: 'Готово', find_this: 'цей', find_errors: 'помилок: {0}',
+    find_silent: 'не відповідає', sensor_n: 'Датчик {0}',
+    events: 'Події', minute_history: 'Похвилинна історія:', metrics: 'метрики',
+  },
+};
+const LOCALE = {en: 'en-GB', lt: 'lt-LT', uk: 'uk-UA'};
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+};
+function pickLang() {
+  const asked = new URLSearchParams(location.search).get('lang'); // a link can choose: ?lang=lt
+  if (L[asked]) { store.set('lang', asked); return asked; }
+  const saved = store.get('lang');
+  if (L[saved]) return saved;
+  for (const l of navigator.languages || [navigator.language || 'en']) {
+    const code = l.slice(0, 2).toLowerCase();
+    if (L[code]) return code;
+  }
+  return 'en';
+}
+let lang = pickLang();
+const t = (key, ...a) => (L[lang][key] ?? L.en[key] ?? key).replace(/\{(\d)\}/g, (_, i) => a[i] ?? '');
+const num = (v, d = 1) => new Intl.NumberFormat(LOCALE[lang], {minimumFractionDigits: d, maximumFractionDigits: d}).format(v);
+const fmt = v => new Intl.NumberFormat(LOCALE[lang], {maximumFractionDigits: 1}).format(v);
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const GROUPS = [ // [legend key, [setting key, label key, factor from stored value to shown value]]
+  ['g_stove', [['main_on', 'main_on', 1], ['main_off', 'main_off', 1], ['overheat', 'overheat', 1], ['min_run_sec', 'min_run_sec', 1 / 60]]],
+  ['g_floor', [['floor_target', 'floor_target_l', 1], ['floor_band', 'floor_band', 1], ['stable_window_min', 'stable_window_min', 1],
+    ['stable_fraction', 'stable_fraction', 100], ['min_rest_sec', 'min_rest_sec', 1 / 60]]],
+  ['g_house', [['room_target', 'room_target', 1], ['room_band', 'room_band', 1]]],
+  ['g_order', [['house_return_ready', 'house_return_ready', 1], ['floor_return_ready', 'floor_return_ready', 1]]],
+  ['g_sensors', [['read_interval_sec', 'read_interval_sec', 1], ['sensor_timeout_sec', 'sensor_timeout_sec', 1], ['trend_min', 'trend_min', 1]]],
+];
+const FIELDS = GROUPS.flatMap(g => g[1]);
+let state = null, hist = null, hours = 24, settingsShown = false;
+let pending = {}, stepTimer = null; // target changes from the −/+ buttons, sent after a pause
+const setting = k => pending[k] ?? state.settings[k];
+// The house target in force: scheduled, held or fixed.
+const scheduled = () => !!state.house_target && (state.house_target.source === 'schedule' || state.house_target.source === 'hold');
+const houseTarget = () => pending.room_target ?? (state.house_target ? state.house_target.target : state.settings.room_target);
+const temp = v => v == null ? '–' : `${num(v)}<small>°C</small>`;
+const MODE = {auto: 'Auto', on: 'On', off: 'Off'}; // the same short words in every language
+// Warming or cooling over the last trend_min minutes: an arrow beside the
+// reading, warm-coloured up or cool-coloured down; under 0.2 °C is steady.
+function trend(role, svg) {
+  const d = state.trends && state.trends[role];
+  if (d == null || Math.abs(d) < 0.2) return '';
+  const up = d > 0, title = (up ? '+' : '−') + num(Math.abs(d)) + ' °C / ' + state.settings.trend_min + ' min';
+  return svg ? ` <tspan class="${up ? 'up' : 'down'}">${up ? '↑' : '↓'}<title>${title}</title></tspan>`
+    : `<span class="tr ${up ? 'up' : 'down'}" title="${title}">${up ? '↑' : '↓'}</span>`;
+}
+const withLang = url => url + (url.includes('?') ? '&' : '?') + 'lang=' + lang;
+
+// Changes in flight: past 400 ms the page shows it is waiting. The remote
+// page names what it waits for (window.busyKey, set by cloud/remote.js).
+let busy = 0, busyTimer = null;
+function setBusy(d) {
+  busy += d;
+  clearTimeout(busyTimer);
+  if (!busy) {
+    document.body.classList.remove('busy');
+    $('#busyMsg').hidden = true;
+    return;
+  }
+  busyTimer = setTimeout(() => {
+    document.body.classList.add('busy');
+    $('#busyMsg').textContent = t(window.busyKey || 'saving');
+    $('#busyMsg').hidden = false;
+  }, 400);
+}
+async function post(url, body) {
+  setBusy(1);
+  try {
+    const r = await fetch(withLang(url), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+    if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+  } finally {
+    setBusy(-1);
+  }
+}
+const ago = s => s < 0 ? t('never') : s < 90 ? t('s_ago', Math.round(s)) : s < 5400 ? t('min_ago', Math.round(s / 60)) : t('h_ago', Math.round(s / 3600));
+const hm = ts => new Date(ts * 1000).toLocaleTimeString(LOCALE[lang], {hour: '2-digit', minute: '2-digit'});
+function lasted(since) {
+  if (!since) return '';
+  const d = state.now - since;
+  return t('for', d < 5400 ? t('min', Math.max(1, Math.round(d / 60))) : t('hours', num(d / 3600)));
+}
+
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+  document.querySelectorAll('#range button').forEach(b => { b.textContent = t('h', b.dataset.h); });
+  $('#lang').value = lang;
+  showMore();
+}
+
+function showMore() {
+  const open = !$('#details').hidden;
+  $('#more').textContent = (open ? t('hide_details') : t('details')) + (open ? ' ▴' : ' ▾');
+  $('#more').setAttribute('aria-expanded', open);
+}
+
+function renderHome() {
+  const s = state, rt = houseTarget(), ht = s.house_target || {source: 'fixed'};
+  const room = (s.sensors || []).find(x => x.role === 'room');
+  $('#roomLabel').textContent = room && room.name ? room.name : t('house');
+  $('#room').innerHTML = temp(s.room) + trend('room');
+  $('#roomTarget').textContent = fmt(rt) + ' °C';
+  $('#stoveSmall').innerHTML = s.stove == null ? '–' : num(s.stove) + ' °C' + trend('stove');
+  const main = s.pumps.find(p => p.id === 'main'), floor = s.pumps.find(p => p.id === 'floor');
+  let key = 'st_paused';
+  if (s.room == null) key = 'st_no_room';
+  else if (main.forced) key = 'st_safety';
+  else if (main.on && floor.on) key = 'st_both';
+  else if (main.on) key = s.settings.priority === 'house' ? 'st_house_first' : 'st_heating';
+  else if (floor.on) key = s.settings.priority === 'floor' ? 'st_floor_first' : 'st_floor';
+  else if (s.room >= rt) key = 'st_warm';
+  else if (s.stove != null && s.stove < s.settings.main_on) key = 'st_waiting';
+  $('#homeState').textContent = t(key);
+  $('#homeDot').className = 'dot ' + (main.forced ? 'bad' : main.on ? 'ok' : '');
+  const sl = ht.source === 'schedule' ? esc(t('sch_until', hm(ht.until), fmt(ht.next)))
+    : ht.source === 'hold' ? esc(t('sch_held', hm(ht.until))) + ` <button id="resume" data-icon="clock">${esc(t('sch_resume'))}</button>`
+    : ht.source === 'no_clock' ? esc(t('sch_no_clock')) : '';
+  if ($('#sched').dataset.html !== sl) $('#sched').innerHTML = $('#sched').dataset.html = sl;
+  const out = s.outdoor != null ? s.outdoor : s.weather ? s.weather.temp : null;
+  $('#outPair').hidden = out == null;
+  if (out != null) {
+    $('#outSmall').textContent = num(out) + ' °C';
+    $('#outSrc').textContent = s.outdoor != null ? '' : t('out_weather');
+  }
+  $('#addLoc').hidden = out != null || !!s.location;
+}
+
+function renderOverview() {
+  const s = state, set = s.settings, rt = houseTarget(), ft = setting('floor_target');
+  $('#stove').innerHTML = temp(s.stove) + trend('stove');
+  const st = s.stability, need = Math.round(set.stable_fraction * 100);
+  $('#stabBar').style.width = Math.round(st.fraction * 100) + '%';
+  $('#stabMark').style.left = need + '%';
+  $('#stab').textContent = st.covered ? t('steady', Math.round(st.fraction * 100), need) : t('watching');
+  const prio = setting('priority');
+  document.querySelectorAll('#prio button').forEach(b => b.classList.toggle('sel', b.dataset.prio === prio));
+  $('#prioTxt').textContent = t('prio_' + prio + '_txt', fmt(prio === 'house' ? set.house_return_ready : prio === 'floor' ? set.floor_return_ready : set.main_on));
+  $('#houseRet').innerHTML = temp(s.house_return) + trend('house_return');
+  $('#houseSub').textContent = s.house_return == null ? t('no_sensor') : prio === 'house' ? t('ready_at', fmt(set.house_return_ready)) : '';
+  $('#floorRet').innerHTML = temp(s.floor_return) + trend('floor_return');
+  $('#floorSub').textContent = s.floor_return == null ? t('no_sensor') : s.floor_return > ft ? t('above_target') : t('target_val', fmt(ft));
+  $('#floorTarget').textContent = fmt(ft) + ' °C';
+  $('#rules').textContent = t('rules', fmt(rt), fmt(rt - set.room_band), fmt(ft), fmt(ft - set.floor_band), fmt(set.overheat));
+}
+
+function renderPump(p) {
+  const plug = !p.plug ? `<span class="dot bad"></span>${t('no_plug')}`
+    : `<span class="dot ${p.plug.online ? 'ok' : 'bad'}"></span>` +
+      (!p.plug.online ? t('plug_silent') : p.plug.known ? t(p.plug.actual ? 'relay_on' : 'relay_off') : t('plug_online'));
+  $('#pump-' + p.id).innerHTML = `
+    <div class="row"><span class="muted small">${t('pump_' + p.id)}</span>${p.forced ? `<span class="badge warn">${t('safety')}</span>` : ''}</div>
+    <div class="st ${p.on && !p.hold ? 'on' : 'off'}">${p.hold ? t('waiting') : p.on ? t('on') : t('off')}<small>${p.hold ? '' : lasted(p.since)}</small></div>
+    <div class="reason">${esc(p.reason)}</div>
+    <div class="plug">${plug}</div>
+    <div class="seg">${['auto', 'on', 'off'].map(m =>
+      `<button data-pump="${p.id}" data-mode="${m}" class="${(pendingMode[p.id] ?? p.mode) === m ? 'sel' : ''}${pendingMode[p.id] === m ? ' wait' : ''}">${MODE[m]}</button>`).join('')}</div>`;
+}
+
+// Lists keep their rows across refreshes so typing in a field is not wiped out.
+function syncRows(tb, key, rows, build, update, empty) {
+  key = lang + key;
+  if (tb.dataset.key !== key) {
+    tb.dataset.key = key;
+    tb.innerHTML = rows.length ? rows.map(build).join('') : `<tr><td colspan="6" class="small muted">${empty}</td></tr>`;
+  }
+  for (const r of rows) {
+    const tr = tb.querySelector(`tr[data-id="${r.id || r.ieee}"]`);
+    if (tr) update(tr, r, tr.classList.contains('dirty'));
+  }
+}
+
+function renderSensors(list, roles) {
+  syncRows($('#sensors'), list.map(s => s.id).join(), list,
+    s => `<tr data-id="${s.id}">
+      <td><input class="name" maxlength="40" placeholder="${t('name_ph')}" aria-label="${t('name')}"><div class="id">${s.id}</div></td>
+      <td><select class="role" aria-label="${t('role')}">${roles.map(r => `<option value="${r}">${t('r_' + r)}</option>`).join('')}</select></td>
+      <td><input class="offset" type="number" inputmode="decimal" step="0.1" min="-10" max="10" placeholder="${t('adjust_ph')}" aria-label="${t('adjust')}"></td>
+      <td class="temp"></td><td class="small st"></td><td><button class="save" data-icon="check" hidden>${t('save')}</button></td></tr>`,
+    (tr, s, dirty) => {
+      tr.querySelector('.temp').textContent = s.age < 0 ? '–' : num(s.temp, 2);
+      tr.querySelector('.st').innerHTML = s.ok ? `<span class="dot ok"></span>${ago(s.age)}`
+        : `<span class="dot bad"></span>${esc(s.error || (s.present ? '' : t('not_on_bus')))}`;
+      if (!dirty) {
+        tr.querySelector('.name').value = s.name;
+        tr.querySelector('.role').value = s.role;
+        tr.querySelector('.offset').value = s.offset ? s.offset : '';
+      }
+    }, t('no_sensors'));
+  const bad = list.filter(s => s.role && !s.ok).length;
+  $('#sensorsSum').textContent = t('found', list.length) + ' · ' + (bad ? t('not_reading', bad) : t('all_reading'));
+}
+
+function renderPlugs(z) {
+  $('#zb').textContent = (z.ready ? t('channel', z.channel) : z.status) + (z.permit ? ' · ' + t('pairing_open', z.permit) : '');
+  $('#pair').disabled = !z.ready || z.permit > 0;
+  $('#pair').textContent = z.permit ? t('pairing') : t('pair');
+  const list = z.plugs || [];
+  syncRows($('#plugs'), list.map(p => p.ieee + p.switch + p.model).join(), list,
+    p => `<tr data-id="${p.ieee}">
+      <td><input class="name" maxlength="40" placeholder="${t('name_ph')}" aria-label="${t('name')}"></td>
+      <td>${esc((p.vendor || '') + ' ' + (p.model || ''))}<div class="id">${p.ieee}</div></td>
+      <td><select class="role" aria-label="${t('drives')}" ${p.switch ? '' : 'disabled'}>
+        <option value="">${t('not_used')}</option><option value="main">${t('pump_main')}</option><option value="floor">${t('pump_floor')}</option></select></td>
+      <td class="small st"></td>
+      <td><button class="save" data-icon="check" hidden>${t('save')}</button><button class="forget local-only" data-icon="trash">${t('remove')}</button></td></tr>`,
+    (tr, p, dirty) => {
+      tr.querySelector('.st').innerHTML = (p.online ? `<span class="dot ok"></span>${t('online')}` : `<span class="dot bad"></span>${esc(p.error || t('not_heard'))}`) +
+        (p.known ? ' · ' + t('relay', t(p.actual ? 'relay_is_on' : 'relay_is_off')) : '') + (p.lqi ? ' · ' + t('link', p.lqi) : '');
+      if (!dirty) { tr.querySelector('.name').value = p.name; tr.querySelector('.role').value = p.role; }
+    }, t('no_plugs'));
+  const off = list.filter(p => p.role && !p.online).length;
+  $('#plugsSum').textContent = t('paired', list.length) + (off ? ' · ' + t('not_answering', off) : list.length ? ' · ' + t('all_online') : '');
+}
+
+function showSettings(s) {
+  $('#settings').innerHTML = GROUPS.map(([legend, fields]) => `<fieldset><legend>${t(legend)}</legend>` +
+    fields.map(([k, label, f]) => `<label>${t(label)}<input id="set-${k}" type="number" inputmode="decimal" step="any" value="${+(s[k] * f).toFixed(2)}"></label>`).join('') +
+    '</fieldset>').join('');
+}
+
+async function saveSettings() {
+  const body = {...state.settings};
+  for (const [k, , f] of FIELDS) {
+    const v = parseFloat($('#set-' + k).value.replace(',', '.')) / f;
+    if (!isFinite(v)) throw new Error(t('fill_all'));
+    body[k] = k.endsWith('_sec') || k.endsWith('_min') ? Math.round(v) : v;
+  }
+  await post('/api/settings', body);
+  settingsShown = false;
+  $('#settingsMsg').textContent = t('saved');
+  setTimeout(() => { $('#settingsMsg').textContent = ''; }, 3000);
+}
+
+function stepTarget(key, by) {
+  const lim = {room_target: [5, 30], floor_target: [20, 55]}[key];
+  const cur = key === 'room_target' ? houseTarget() : setting(key);
+  pending[key] = Math.min(lim[1], Math.max(lim[0], Math.round((cur + by) * 10) / 10));
+  renderHome();
+  renderOverview();
+  const input = $('#set-' + key);
+  if (input) input.value = pending[key];
+  clearTimeout(stepTimer);
+  stepTimer = setTimeout(async () => {
+    const {room_target: rt, ...rest} = pending;
+    try {
+      let body = {...state.settings, ...pending};
+      if (rt != null && scheduled()) { // while the schedule runs, −/+ holds a target until its next switch
+        await post('/api/hold', {target: rt});
+        state.house_target = {...state.house_target, source: 'hold', target: rt};
+        body = Object.keys(rest).length ? {...state.settings, ...rest} : null;
+      }
+      if (body) {
+        await post('/api/settings', body);
+        state.settings = body;
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+    pending = {};
+    refresh();
+  }, 700);
+}
+
+// Water colour by temperature: blue cold, through cyan and yellow, to red hot.
+function tempColor(v) {
+  if (v == null) return 'var(--muted)';
+  const S = [[15, [37, 99, 235]], [35, [6, 182, 212]], [50, [234, 179, 8]], [65, [249, 115, 22]], [80, [220, 38, 38]]];
+  let i = 1;
+  while (i < S.length - 1 && v > S[i][0]) i++;
+  const [a, b] = [S[i - 1], S[i]], f = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0])));
+  return `rgb(${a[1].map((c, k) => Math.round(c + (b[1][k] - c) * f)).join(',')})`;
+}
+function renderDiagram() {
+  const s = state, deg = v => v == null ? '–' : num(v) + ' °C', mean = (a, b) => a == null ? b : b == null ? a : (a + b) / 2;
+  const sensor = role => { const x = (s.sensors || []).find(v => v.role === role && v.ok); return x ? x.temp : null; };
+  const main = s.pumps.find(p => p.id === 'main'), floor = s.pumps.find(p => p.id === 'floor');
+  const stove = s.stove, hret = s.house_return, fret = s.floor_return, fsup = sensor('floor_supply') ?? stove;
+  const out = s.outdoor ?? (s.weather ? s.weather.temp : null);
+  // The main loop moves by gravity while the stove is warm; the floor loop only with its pump.
+  const pipe = (id, v, moving, fast) => {
+    $('#' + id + 'P').style.stroke = $('#' + id + 'F').style.stroke = tempColor(v);
+    $('#' + id + 'F').classList.toggle('still', !moving);
+    $('#' + id + 'F').style.animationDuration = fast ? '.8s' : '3.5s';
+  };
+  const gravity = stove != null && stove > 35;
+  pipe('dMainFlow', stove, main.on || gravity, main.on);
+  pipe('dMainRet', hret ?? stove, main.on || gravity, main.on);
+  pipe('dFloorFlow', fsup, floor.on, true);
+  pipe('dCoil', mean(fsup, fret), floor.on, true);
+  pipe('dFloorRet', fret, floor.on, true);
+  document.querySelectorAll('#dRads rect').forEach(r => { r.style.fill = tempColor(mean(stove, hret)); r.style.fillOpacity = .45; });
+  $('#dgRoom').innerHTML = esc(t('house') + ' ' + deg(s.room)) + trend('room', true);
+  $('#dgOut').textContent = out == null ? '' : t('outside') + ' ' + deg(out);
+  $('#dgRads').textContent = t('radiators');
+  $('#dgFloor').textContent = t('floor_heat');
+  $('#dgStoveL').textContent = t('stove');
+  $('#dgStove').innerHTML = esc(deg(stove)) + trend('stove', true);
+  $('#dgFlame').style.display = stove != null && stove >= 45 ? '' : 'none';
+  for (const [k, p] of [['Main', main], ['Floor', floor]]) {
+    $('#dg' + k + 'L').textContent = t('pump_' + p.id);
+    $('#dg' + k + 'C').classList.toggle('on', p.on && !p.hold);
+    $('#dg' + k + 'R').classList.toggle('on', p.on && !p.hold);
+    $('#dg' + k + 'S').textContent = (p.hold ? t('waiting') : p.on ? t('on') : k === 'Main' && gravity ? t('gravity') : t('off')) + ' · ' + MODE[p.mode];
+    $('#dg' + k + 'S').style.fill = p.forced ? 'var(--bad)' : p.on ? 'var(--ok)' : 'var(--muted)';
+  }
+  $('#dgHouseRet').innerHTML = hret == null ? '' : esc(deg(hret)) + trend('house_return', true);
+  $('#dgFloorSup').textContent = sensor('floor_supply') == null ? '' : deg(fsup);
+  $('#dgFloorRet').innerHTML = fret == null ? '' : esc(deg(fret)) + trend('floor_return', true);
+  $('#sys').setAttribute('aria-label', t('system'));
+}
+
+// Which router light shows what (leds.go), with what each shows now.
+const LED_FNS = ['sensors', 'main', 'floor', 'stove', 'zigbee', 'remote', 'attention'];
+let ledSel = {}, ledDirty = false;
+function renderLEDs(l) {
+  const avail = l.available || [], shown = l.shown || {};
+  $('#saveLeds').hidden = !avail.length;
+  if (!avail.length) { $('#ledRows').innerHTML = `<p class="small muted">${esc(t('leds_none'))}</p>`; $('#ledSum').textContent = ''; return; }
+  if (!ledDirty) ledSel = {...(l.map || {})};
+  $('#ledSum').textContent = LED_FNS.filter(f => (l.map || {})[f]).length + ' / ' + LED_FNS.length;
+  if (ledDirty) return; // keep the choices being made
+  const legend = f => f === 'main' || f === 'floor' ? t('led_pump_l')
+    : f === 'stove' ? t('led_stove_l', fmt(state.settings.main_off), fmt(state.settings.overheat)) : t('led_' + f + '_l');
+  const html = LED_FNS.map(f => {
+    const st = (l.map || {})[f] ? shown[f] || 'off' : 'off';
+    return `<div class="ledrow" data-f="${f}"><div><b>${esc(t('led_' + f))}</b>
+      <span class="small"><span class="dot ${st === 'on' ? 'ok' : st === 'off' ? '' : 'bad'}"></span>${esc(t('led_state_' + st))}</span>
+      <div class="small muted">${esc(legend(f))}</div></div>
+      <select>${['', ...avail].map(n => `<option value="${esc(n)}"${(ledSel[f] || '') === n ? ' selected' : ''}>${esc(n || t('led_unused'))}</option>`).join('')}</select></div>`;
+  }).join('');
+  if ($('#ledRows').dataset.html !== html) $('#ledRows').innerHTML = $('#ledRows').dataset.html = html;
+}
+
+let sched = null, schedDirty = false, ownersDirty = false, pendingMode = {};
+function renderSchedule() {
+  const s = state.schedule || {on: false, periods: []};
+  $('#schedSum').textContent = s.on ? t('sch_sum_on', s.periods.length) : t('sch_sum_off');
+  if (!schedDirty) { sched = {on: s.on, periods: s.periods.map(p => ({...p}))}; drawPeriods(); }
+  $('#schedNote').textContent = sched.on && !state.clock_ok ? t('sch_no_clock') : '';
+}
+function drawPeriods() {
+  $('#schedOn').checked = sched.on;
+  const wd = t('wd').split(',');
+  $('#periods').innerHTML = sched.periods.map((p, i) => `<div class="period" data-i="${i}">
+    <div class="days">${wd.map((d, k) => `<button type="button" data-day="${k + 1}" class="${p.days.includes(String(k + 1)) ? 'sel' : ''}">${esc(d)}</button>`).join('')}</div>
+    <label>${esc(t('sch_at'))}<input type="time" class="at" value="${esc(p.at)}"></label>
+    <label>${esc(t('sch_target'))}<input type="number" class="tgt" step="0.5" min="5" max="30" inputmode="decimal" value="${p.target}"></label>
+    <button type="button" class="rm" aria-label="${esc(t('sch_remove'))}">✕</button></div>`).join('') || `<p class="small muted">${esc(t('sch_none'))}</p>`;
+}
+let picks = [];
+function renderLocation() {
+  const l = state.location;
+  $('#locSum').textContent = l ? l.name : t('loc_none');
+  $('#locCur').textContent = l ? t('loc_cur', `${l.name} (${num(l.lat, 2)}, ${num(l.lon, 2)})`) : '';
+  $('#locClear').hidden = !l;
+  $('#locHere').hidden = !(window.isSecureContext && navigator.geolocation); // not on plain http at home
+  $('#locQ').placeholder = t('loc_ph');
+}
+// Address search in the browser, with OpenStreetMap's Nominatim: the router
+// keeps only the town and a position rounded to about 1 km.
+const placeName = (a, full) => {
+  const town = a && (a.city || a.town || a.village || a.hamlet || a.municipality || a.county);
+  return town ? town + (a.country ? ', ' + a.country : '') : full.split(',').slice(0, 2).join(',').trim();
+};
+async function nominatim(path, params) {
+  const r = await fetch('https://nominatim.openstreetmap.org/' + path + '?' + new URLSearchParams({format: 'json', addressdetails: 1, 'accept-language': lang, ...params}));
+  if (!r.ok) throw new Error(r.statusText);
+  return r.json();
+}
+const saveLocation = p => post('/api/location', {name: p.name, lat: Math.round(p.lat * 100) / 100, lon: Math.round(p.lon * 100) / 100});
+
+function renderCloud(c) {
+  $('#cloudSum').textContent = !c ? t('cl_off') : c.ok ? t('cl_ok') : t('cl_bad');
+  $('#cloudOn').hidden = $('#cloudOn2').hidden = !c;
+  $('#cloudOff').hidden = !!c;
+  if (!c) { $('#cloudStatus').textContent = t('cl_connect_help'); return; }
+  $('#cloudStatus').textContent = t('cl_status', c.status, c.last_sync ? ago(Date.now() / 1000 - c.last_sync) : t('never'));
+  $('#cloudLink').href = `https://${c.project}.web.app`;
+  if (!ownersDirty) $('#owners').value = (c.owners || []).join('\n');
+}
+
+function renderSim(sim) {
+  $('#simCard').hidden = !sim;
+  if (!sim) return;
+  $('#speedTxt').textContent = t('sim_text') + ' ' + (sim.speed === 1 ? t('sim_real') : t('sim_fast', sim.speed));
+  $('#fire').textContent = sim.fire_kw > 0.1 ? t('fire', num(sim.fire_kw)) : t('fire_out');
+  document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('sel', +b.dataset.speed === sim.speed));
+  document.querySelectorAll('[data-fault]').forEach(c => { c.checked = sim.faults.includes(c.dataset.fault); });
+}
+
+// The finder reads the sensors every second while it is open. The row of the
+// sensor warmed in the hand lights up; a sensor whose row never lights up is
+// not connected.
+let finder = null;
+
+function openFinder() {
+  finder = {base: {}, errs: {}};
+  const renew = () => post('/api/identify', {seconds: 120}).catch(() => {});
+  renew();
+  finder.renew = setInterval(renew, 60000);
+  finder.poll = setInterval(refresh, 1000);
+  $('#finder').hidden = false;
+  $('#finder').scrollIntoView({behavior: 'smooth', block: 'start'});
+  renderFinder();
+}
+
+function closeFinder() {
+  if (!finder) return;
+  clearInterval(finder.renew);
+  clearInterval(finder.poll);
+  finder = null;
+  $('#finder').hidden = true;
+  post('/api/identify', {seconds: 0}).catch(() => {});
+}
+
+function renderFinder() {
+  if (!finder || !state) return;
+  const list = [...(state.sensors || [])].sort((a, b) => a.id.localeCompare(b.id));
+  for (const s of list) {
+    if (finder.base[s.id] == null && s.ok) { finder.base[s.id] = s.raw; finder.errs[s.id] = s.errors; }
+  }
+  const delta = s => s.ok && finder.base[s.id] != null ? s.raw - finder.base[s.id] : 0;
+  let top = null;
+  for (const s of list) if (delta(s) >= 0.5 && (!top || delta(s) > delta(top))) top = s;
+  $('#findRows').innerHTML = list.map((s, i) => {
+    const d = delta(s), errs = s.errors - (finder.errs[s.id] ?? s.errors);
+    const label = s.name || (s.role ? t('r_' + s.role) : t('sensor_n', i + 1));
+    const cls = !s.ok ? 'silent' : s === top ? 'warm warmest' : d >= 0.5 ? 'warm' : '';
+    return `<div class="fr ${cls}">
+      <div><div class="nm">${esc(label)}${s === top ? ` <span class="tag">← ${t('find_this')}</span>` : ''}</div>
+        <div class="id">…${s.id.slice(-6)}${errs > 0 ? ` · <span style="color:var(--bad)">${t('find_errors', errs)}</span>` : ''}</div></div>
+      <div><div class="tv">${s.ok ? num(s.raw, 1) + ' °C' : '–'}</div>
+        <div class="dl">${s.ok ? (d >= 0 ? '+' : '−') + num(Math.abs(d), 1) + ' °C' : t('find_silent')}</div></div></div>`;
+  }).join('');
+  $('#findCount').textContent = t('find_count', list.filter(s => s.ok).length);
+}
+
+function render() {
+  const s = state;
+  renderFinder();
+  $('#clock').textContent = new Date(s.now * 1000).toLocaleString(LOCALE[lang], {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+  $('#simBadge').hidden = !s.sim;
+  s.alarms = s.alarms || [];
+  const n = s.alarms.length;
+  $('#status').className = 'pill ' + (n ? 'bad' : 'ok');
+  $('#status').textContent = n ? (n === 1 ? t('problem_1') : t('problems', n)) : t('all_ok');
+  $('#alarmCard').hidden = !n;
+  $('#alarms').innerHTML = s.alarms.map(a => `<li>${esc(a)}</li>`).join('');
+  renderHome();
+  if ($('#details').hidden) return; // the rest is drawn when it is opened
+  renderOverview();
+  renderDiagram();
+  renderSim(s.sim);
+  s.pumps.forEach(renderPump);
+  renderSensors(s.sensors || [], s.roles);
+  $('#bus').textContent = s.bus.error ? '' : s.bus.port + (s.bus.parasitic ? ' · ' + t('parasite') : '');
+  renderPlugs(s.zigbee);
+  if (!settingsShown) { showSettings(s.settings); settingsShown = true; }
+  renderSchedule();
+  renderLocation();
+  renderCloud(s.cloud);
+  renderLEDs(s.leds || {});
+  const day = ts => new Date(ts * 1000).toLocaleString(LOCALE[lang], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+  $('#events').innerHTML = (s.events || []).map(e => `<li><time>${day(e.t)}</time><span>${esc(e.msg)}</span></li>`).join('');
+  $('#eventsSum').textContent = s.events && s.events.length ? s.events[0].msg : '';
+}
+
+async function refresh() {
+  try {
+    const r = await fetch(withLang('/api/state'));
+    if (!r.ok) throw new Error(r.statusText);
+    state = await r.json();
+    render();
+  } catch (e) {
+    console.error(e);
+    $('#status').className = 'pill bad';
+    $('#status').textContent = t('unreachable');
+  }
+}
+
+async function loadHistory() {
+  if ($('#details').hidden) return;
+  try {
+    hist = await (await fetch('/api/history?hours=' + hours)).json();
+    drawChart();
+  } catch (e) { /* the next refresh tries again */ }
+}
+
+function drawChart() {
+  const svg = $('#chart'), h = hist;
+  if (!h) return;
+  svg.setAttribute('aria-label', t('temperatures'));
+  const W = svg.clientWidth || 360, H = svg.clientHeight || 240, L0 = 34, R = 6, T = 8, B = 50;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const rows = h.rows;
+  if (!rows.length) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">${t('no_history')}</text>`;
+    $('#legend').innerHTML = '';
+    return;
+  }
+  const known = state ? state.sensors : [];
+  const series = h.ids.map((id, i) => ({id, i: i + 1})).filter(s => !s.id.startsWith('pump:')).map(s => {
+    const k = known.find(x => x.id === s.id);
+    if (s.id === 'weather:outdoor') return {...s, name: t('r_weather'), role: 'outdoor'};
+    return {...s, name: k ? (k.name || t('r_' + k.role)) : s.id, role: k ? k.role : ''};
+  }).filter(s => rows.some(r => r[s.i] != null));
+  let lo = Infinity, hi = -Infinity;
+  for (const r of rows) for (const s of series) if (r[s.i] != null) { lo = Math.min(lo, r[s.i]); hi = Math.max(hi, r[s.i]); }
+  if (lo === Infinity) { lo = 0; hi = 80; }
+  lo = Math.floor(lo / 10) * 10; hi = Math.ceil(hi / 10) * 10; if (hi - lo < 20) hi = lo + 20;
+  const t0 = rows[0][0], t1 = Math.max(rows[rows.length - 1][0], t0 + 60);
+  const x = ts => L0 + (ts - t0) / (t1 - t0) * (W - L0 - R);
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let g = '';
+  const stepV = hi - lo > 60 ? 20 : 10;
+  for (let v = lo; v <= hi; v += stepV) g += `<line x1="${L0}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L0 - 5}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  if (state) for (const [v, role] of [[state.settings.main_off, 'stove'], [state.settings.floor_target, 'floor_return'], [houseTarget(), 'room']])
+    if (v > lo && v < hi) g += `<line x1="${L0}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--c-${role})" stroke-dasharray="4 4" opacity=".6"/>`;
+  const span = t1 - t0, every = W < 500 ? 2 : 1;
+  const step = (span > 30 * 3600 ? 6 * 3600 : span > 8 * 3600 ? 3 * 3600 : 3600) * (span > 3 * 3600 ? every : 1);
+  for (let ts = Math.ceil(t0 / step) * step; ts <= t1; ts += step) g += `<text x="${x(ts)}" y="${H - B + 14}" text-anchor="middle">${hm(ts)}</text>`;
+  [['pump:main', t('band_main'), H - B + 22], ['pump:floor', t('band_floor'), H - B + 36]].forEach(([id, label, by]) => {
+    const i = h.ids.indexOf(id) + 1;
+    g += `<text x="${L0 - 5}" y="${by + 8}" text-anchor="end">${esc(label)}</text><rect x="${L0}" y="${by}" width="${W - L0 - R}" height="9" rx="2" fill="var(--soft)"/>`;
+    if (!i) return;
+    let start = null;
+    rows.forEach((r, k) => {
+      const on = r[i] != null && r[i] >= 0.5;
+      if (on && start === null) start = r[0];
+      if (start !== null && (!on || k === rows.length - 1)) {
+        const end = on ? t1 : r[0];
+        g += `<rect x="${x(start)}" y="${by}" width="${Math.max(1, x(end) - x(start))}" height="9" rx="2" fill="var(--ok)"/>`;
+        start = null;
+      }
+    });
+  });
+  for (const s of series) {
+    let d = '', pen = false;
+    for (const r of rows) {
+      if (r[s.i] == null) { pen = false; continue; }
+      d += (pen ? 'L' : 'M') + x(r[0]).toFixed(1) + ' ' + y(r[s.i]).toFixed(1);
+      pen = true;
+    }
+    g += `<path d="${d}" fill="none" stroke="var(--c-${s.role || 'other'})" stroke-width="${s.role === 'stove' ? 2.4 : 1.6}" stroke-linejoin="round"/>`;
+  }
+  svg.innerHTML = g;
+  $('#legend').innerHTML = series.map(s => `<span><i style="background:var(--c-${s.role || 'other'})"></i>${esc(s.name)}</span>`).join('');
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const slow = setTimeout(() => b.classList.add('wait'), 150);
+  try {
+    if (b.id === 'find') {
+      return openFinder();
+    } else if (b.id === 'findDone') {
+      return closeFinder();
+    } else if (b.id === 'findReset') {
+      finder.base = {};
+      finder.errs = {};
+      return renderFinder();
+    } else if (b.id === 'more') {
+      $('#details').hidden = !$('#details').hidden;
+      showMore();
+      if (!$('#details').hidden) { settingsShown = false; if (state) render(); loadHistory(); }
+      return;
+    } else if (b.dataset.step) {
+      return stepTarget(b.dataset.step, +b.dataset.by);
+    } else if (b.dataset.day) {
+      const p = sched.periods[+b.closest('.period').dataset.i], d = b.dataset.day;
+      p.days = p.days.includes(d) ? p.days.replace(d, '') : [...p.days + d].sort().join('');
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.classList.contains('rm')) {
+      sched.periods.splice(+b.closest('.period').dataset.i, 1);
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.id === 'addPeriod') {
+      const last = sched.periods[sched.periods.length - 1];
+      sched.periods.push(last ? {...last} : {days: '12345', at: '06:30', target: 21});
+      schedDirty = true;
+      return drawPeriods();
+    } else if (b.id === 'saveSched') {
+      await post('/api/schedule', {...sched, zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
+      schedDirty = false;
+      $('#schedMsg').textContent = t('saved');
+      setTimeout(() => { $('#schedMsg').textContent = ''; }, 3000);
+    } else if (b.id === 'addLoc') {
+      $('#details').hidden = false;
+      showMore();
+      if (state) render();
+      $('#locFold').open = true;
+      $('#locFold').scrollIntoView({behavior: 'smooth', block: 'start'});
+      return $('#locQ').focus();
+    } else if (b.id === 'locFind') {
+      const q = $('#locQ').value.trim();
+      if (!q) return $('#locQ').focus();
+      try {
+        picks = (await nominatim('search', {q, limit: 5})).map(x => ({name: placeName(x.address, x.display_name), lat: +x.lat, lon: +x.lon, full: x.display_name}));
+      } catch (err) {
+        return ($('#locMsg').textContent = t('loc_failed', err.message));
+      }
+      $('#locMsg').textContent = picks.length ? t('loc_pick') : t('loc_nothing');
+      $('#locPicks').innerHTML = picks.map((p, i) => `<button data-pick="${i}" data-icon="pin">${esc(p.full)}</button>`).join('');
+      return;
+    } else if (b.dataset.pick) {
+      await saveLocation(picks[+b.dataset.pick]);
+      picks = [];
+      $('#locPicks').innerHTML = $('#locMsg').textContent = '';
+      $('#locQ').value = '';
+    } else if (b.id === 'locHere') {
+      const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 20000}));
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      let name = `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+      try { const r = await nominatim('reverse', {lat, lon, zoom: 10}); name = placeName(r.address, r.display_name || name); } catch (err) { /* keep the numbers */ }
+      await saveLocation({name, lat, lon});
+    } else if (b.id === 'locClear') {
+      await post('/api/location', {});
+    } else if (b.id === 'connect') {
+      $('#connectMsg').textContent = t('cl_connecting');
+      try {
+        await post('/api/cloud/connect', {owners: $('#owners').value.split(/[\s,;]+/).filter(Boolean)});
+      } finally {
+        $('#connectMsg').textContent = '';
+      }
+      ownersDirty = false;
+    } else if (b.id === 'disconnect') {
+      if (!confirm(t('cl_disconnect_q'))) return;
+      await post('/api/cloud/disconnect');
+    } else if (b.id === 'saveLeds') {
+      await post('/api/leds', {map: ledSel});
+      ledDirty = false;
+      $('#ledMsg').textContent = t('saved');
+      setTimeout(() => { $('#ledMsg').textContent = ''; }, 3000);
+    } else if (b.id === 'resume') {
+      await post('/api/hold', {target: 0});
+    } else if (b.id === 'saveOwners') {
+      await post('/api/cloud', {owners: $('#owners').value.split(/[\s,;]+/).filter(Boolean)});
+      ownersDirty = false;
+      $('#ownersMsg').textContent = t('saved');
+      setTimeout(() => { $('#ownersMsg').textContent = ''; }, 3000);
+    } else if (b.dataset.prio) {
+      pending.priority = b.dataset.prio;
+      renderOverview();
+      await post('/api/settings', {...state.settings, priority: b.dataset.prio});
+      state.settings.priority = b.dataset.prio;
+      delete pending.priority;
+    } else if (b.dataset.mode) {
+      pendingMode[b.dataset.pump] = b.dataset.mode;
+      renderPump(state.pumps.find(p => p.id === b.dataset.pump));
+      try {
+        await post('/api/mode', {pump: b.dataset.pump, mode: b.dataset.mode});
+      } finally {
+        delete pendingMode[b.dataset.pump];
+      }
+    } else if (b.dataset.speed) {
+      await post('/api/sim', {speed: +b.dataset.speed});
+    } else if (b.dataset.sim) {
+      await post('/api/sim', b.dataset.sim === 'wood' ? {wood: true} : {stove: 95});
+    } else if (b.dataset.h) {
+      hours = +b.dataset.h;
+      document.querySelectorAll('#range button').forEach(x => x.classList.toggle('sel', x === b));
+      return loadHistory();
+    } else if (b.id === 'rescan') {
+      await post('/api/rescan');
+    } else if (b.id === 'pair') {
+      await post('/api/pair', {seconds: 120});
+    } else if (b.id === 'saveSettings') {
+      await saveSettings();
+    } else if (b.classList.contains('save')) {
+      const tr = b.closest('tr'), body = {name: tr.querySelector('.name').value, role: tr.querySelector('.role').value};
+      if (tr.closest('#sensors')) await post('/api/sensor', {id: tr.dataset.id, ...body, offset: parseFloat(tr.querySelector('.offset').value.replace(',', '.')) || 0});
+      else await post('/api/plug', {ieee: tr.dataset.id, ...body});
+      tr.classList.remove('dirty');
+      b.hidden = true;
+    } else if (b.classList.contains('forget')) {
+      if (!confirm(t('remove_confirm'))) return;
+      await post('/api/plug/forget', {ieee: b.closest('tr').dataset.id});
+    } else return;
+    await refresh();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    clearTimeout(slow);
+    b.classList.remove('wait');
+  }
+});
+for (const ev of ['input', 'change']) document.addEventListener(ev, e => {
+  const tr = e.target.closest('tbody tr');
+  if (!tr) return;
+  tr.classList.add('dirty');
+  const s = tr.querySelector('.save');
+  if (s) s.hidden = false;
+});
+document.addEventListener('change', async e => {
+  const f = e.target.dataset && e.target.dataset.fault;
+  if (!f) return;
+  const [kind, which] = f.split(':');
+  try {
+    await post('/api/sim', kind === 'sensor' ? {sensor: which, present: !e.target.checked} : {plug: which, online: !e.target.checked});
+    refresh();
+  } catch (err) { alert(err.message); }
+});
+$('#lang').addEventListener('change', e => {
+  lang = L[e.target.value] ? e.target.value : 'en';
+  store.set('lang', lang);
+  settingsShown = false;
+  applyStatic();
+  refresh().then(loadHistory);
+});
+$('#settings').addEventListener('submit', e => e.preventDefault());
+$('#periods').addEventListener('input', e => {
+  const row = e.target.closest('.period');
+  if (!row) return;
+  const p = sched.periods[+row.dataset.i];
+  if (e.target.classList.contains('at')) p.at = e.target.value;
+  if (e.target.classList.contains('tgt')) p.target = parseFloat(e.target.value.replace(',', '.')) || 0;
+  schedDirty = true;
+});
+$('#schedOn').addEventListener('change', e => { sched.on = e.target.checked; schedDirty = true; });
+$('#owners').addEventListener('input', () => { ownersDirty = true; });
+$('#ledRows').addEventListener('focusin', () => { ledDirty = true; }); // a refresh must not close an open list
+$('#ledRows').addEventListener('change', e => { ledSel[e.target.closest('.ledrow').dataset.f] = e.target.value; ledDirty = true; });
+if (location.hash === '#details' || location.hash === '#all') $('#details').hidden = false;
+if (location.hash === '#all') document.querySelectorAll('details.fold').forEach(d => { d.open = true; });
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
+
+applyStatic();
+refresh().then(() => { if (location.hash === '#find') openFinder(); }).then(loadHistory);
+setInterval(refresh, 5000);
+let ticks = 0; // the chart follows faster in a simulation, where time runs faster
+setInterval(() => { if (state && state.sim || ++ticks % 6 === 0) loadHistory(); }, 10000);
+</script>
+</body>
+</html>
