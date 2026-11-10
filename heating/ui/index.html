@@ -80,6 +80,8 @@ input[type=checkbox] { width: 22px; min-height: 22px; height: 22px; margin: 0; }
 
 /* Details: the rest. */
 #details { display: grid; gap: 12px; }
+.ledtest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.ledtest > span { flex-basis: 100%; }
 #details[hidden] { display: none; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .prio { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -440,6 +442,7 @@ body.demo #cloudFold, body.demo #ledFold { display: none !important; } /* the te
       <summary><h2 data-i18n="leds_h">Router lights</h2><span class="sum" id="ledSum"></span></summary>
       <p class="small muted" data-i18n="leds_help"></p>
       <div id="ledRows"></div>
+      <div id="ledTest" class="ledtest"></div>
       <div class="row" style="margin-top:10px"><span class="spacer"></span><span id="ledMsg" class="small muted"></span>
         <button id="saveLeds" class="primary" data-icon="check" data-i18n="save">Save</button></div>
     </details>
@@ -477,6 +480,7 @@ const L = {
     led_attention: 'Attention', led_attention_l: 'off: all OK · slow: the page lists a problem · fast: a fail-safe is on',
     led_remote: 'Remote page', led_remote_l: 'on: connected · slow: cannot reach it · off: not set up',
     led_state_off: 'off', led_state_on: 'on', led_state_slow: 'blinking', led_state_fast: 'blinking fast',
+    led_test: 'Test a light (blinks fast for 5 s):', led_test_all: 'All', led_testing: '{0} is blinking for 5 s',
     trend_min: 'Warming/cooling arrows look back (min)',
     system: 'Heating system', radiators: 'Radiators', floor_heat: 'Floor heating', gravity: 'by gravity',
     saving: 'Saving…', rm_sending: 'Sending to the home controller…', loc_cur: 'Current location: {0}', rm_home: 'At home:', rm_home_pc: 'only on the controller itself',
@@ -557,6 +561,7 @@ const L = {
     led_attention: 'Dėmesio', led_attention_l: 'nešviečia: viskas gerai · lėtai: puslapyje nurodyta problema · greitai: įjungtas apsauginis režimas',
     led_remote: 'Nuotolinis puslapis', led_remote_l: 'šviečia: prisijungta · lėtai: nepasiekiamas · nešviečia: nenustatyta',
     led_state_off: 'nešviečia', led_state_on: 'šviečia', led_state_slow: 'mirksi', led_state_fast: 'greitai mirksi',
+    led_test: 'Patikrinti lemputę (5 s greitai mirksės):', led_test_all: 'Visos', led_testing: '{0} mirksi 5 s',
     trend_min: 'Šilimo / vėsimo rodyklės žiūri atgal (min.)',
     system: 'Šildymo sistema', radiators: 'Radiatoriai', floor_heat: 'Grindų šildymas', gravity: 'savitaka',
     saving: 'Išsaugoma…', rm_sending: 'Siunčiama namų valdikliui…', loc_cur: 'Dabartinė vieta: {0}', rm_home: 'Namuose:', rm_home_pc: 'tik pačiame valdiklyje',
@@ -637,6 +642,7 @@ const L = {
     led_attention: 'Увага', led_attention_l: 'не світиться: усе гаразд · повільно: на сторінці є проблема · швидко: увімкнено аварійний режим',
     led_remote: 'Віддалена сторінка', led_remote_l: "світиться: з'єднано · повільно: недоступна · не світиться: не налаштовано",
     led_state_off: 'не світиться', led_state_on: 'світиться', led_state_slow: 'блимає', led_state_fast: 'швидко блимає',
+    led_test: 'Перевірити індикатор (5 с швидко блиматиме):', led_test_all: 'Усі', led_testing: '{0} блимає 5 с',
     trend_min: 'Стрілки нагрівання / охолодження: період (хв)',
     system: 'Система опалення', radiators: 'Радіатори', floor_heat: 'Тепла підлога', gravity: 'самопливом',
     saving: 'Збереження…', rm_sending: 'Надсилання контролеру вдома…', loc_cur: 'Поточне місце: {0}', rm_home: 'Удома:', rm_home_pc: 'лише на самому контролері',
@@ -1030,6 +1036,9 @@ let ledSel = {}, ledDirty = false;
 function renderLEDs(l) {
   const avail = l.available || [], shown = l.shown || {};
   $('#saveLeds').hidden = !avail.length;
+  const test = avail.length ? `<span class="small muted">${esc(t('led_test'))}</span>` +
+    [...avail, 'all'].map(n => `<button data-ledtest="${esc(n)}" title="${esc(n)}">${esc(n === 'all' ? t('led_test_all') : n.split(':').filter(Boolean).pop() || n)}</button>`).join('') : '';
+  if ($('#ledTest').dataset.html !== test) $('#ledTest').innerHTML = $('#ledTest').dataset.html = test;
   if (!avail.length) { $('#ledRows').innerHTML = `<p class="small muted">${esc(t('leds_none'))}</p>`; $('#ledSum').textContent = ''; return; }
   if (!ledDirty) ledSel = {...(l.map || {})};
   $('#ledSum').textContent = LED_FNS.filter(f => (l.map || {})[f]).length + ' / ' + LED_FNS.length;
@@ -1361,6 +1370,10 @@ document.addEventListener('click', async e => {
       await post('/api/settings', {...state.settings, priority: b.dataset.prio});
       state.settings.priority = b.dataset.prio;
       delete pending.priority;
+    } else if (b.dataset.ledtest) {
+      await post('/api/leds/test', {led: b.dataset.ledtest});
+      $('#ledMsg').textContent = t('led_testing', b.textContent);
+      setTimeout(() => { $('#ledMsg').textContent = ''; }, 5000);
     } else if (b.dataset.mode) {
       const p = state.pumps.find(x => x.id === b.dataset.pump);
       // Without a stove reading the main pump runs as a fail-safe; Off still

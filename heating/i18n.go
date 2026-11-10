@@ -120,6 +120,7 @@ func asMsg(err error) Msg {
 var catalog = map[string]map[string]string{
 	"en": {
 		"v.leds":                 "unknown light, or one light chosen twice",
+		"leds.test_failed":       "could not set the light: {0}",
 		"ev.leds":                "Router lights changed",
 		"v.test_version":         "the test version cannot connect to the remote page",
 		"v.trend":                "the trend arrows must look back 2 to 120 minutes",
@@ -289,6 +290,7 @@ var catalog = map[string]map[string]string{
 	},
 	"lt": {
 		"v.leds":                 "nežinoma lemputė, arba ta pati lemputė pasirinkta du kartus",
+		"leds.test_failed":       "nepavyko valdyti lemputės: {0}",
 		"ev.leds":                "Maršrutizatoriaus lemputės pakeistos",
 		"v.test_version":         "bandomoji versija negali prisijungti prie nuotolinio puslapio",
 		"v.trend":                "krypties rodyklės turi žiūrėti atgal nuo 2 iki 120 minučių",
@@ -453,6 +455,7 @@ var catalog = map[string]map[string]string{
 	},
 	"uk": {
 		"v.leds":                 "невідомий індикатор або один індикатор вибрано двічі",
+		"leds.test_failed":       "не вдалося керувати індикатором: {0}",
 		"ev.leds":                "Індикатори маршрутизатора змінено",
 		"v.test_version":         "тестова версія не може під'єднатися до віддаленої сторінки",
 		"v.trend":                "стрілки тенденції мають охоплювати від 2 до 120 хвилин",

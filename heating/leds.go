@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // The router's own lights, through the kernel's LED class
@@ -44,15 +45,25 @@ var defaultLEDs = map[string][]string{
 var ledsDir = "/sys/class/leds" // tests point it elsewhere
 
 type LEDs struct {
-	mu     sync.Mutex
-	set    map[string]ledState // by light: what was last written
-	orig   map[string]string   // by light: its trigger before the controller took it
-	shown  map[string]ledState // by function: for the page
-	warned map[string]bool
+	mu      sync.Mutex
+	set     map[string]ledState  // by light: what was last written
+	orig    map[string]ledSaved  // by light: how it was before the controller took it
+	testing map[string]time.Time // by light: blinking for a test until then
+	shown   map[string]ledState  // by function: for the page
+	warned  map[string]bool
+	now     func() time.Time // tests set it
 }
 
+// ledSaved is a light as the controller found it. The brightness matters for
+// a light with no trigger, such as the system light left on after boot.
+type ledSaved struct{ trigger, brightness string }
+
+// ledTestTime is how long a test blinks a light.
+const ledTestTime = 5 * time.Second
+
 func newLEDs() *LEDs {
-	return &LEDs{set: map[string]ledState{}, orig: map[string]string{}, shown: map[string]ledState{}, warned: map[string]bool{}}
+	return &LEDs{set: map[string]ledState{}, orig: map[string]ledSaved{}, testing: map[string]time.Time{},
+		shown: map[string]ledState{}, warned: map[string]bool{}, now: time.Now}
 }
 
 // availableLEDs lists the lights the kernel offers.
@@ -95,6 +106,12 @@ func (l *LEDs) Apply(mapping map[string]string, states map[string]ledState) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.shown = states
+	t := l.now()
+	for name, until := range l.testing {
+		if t.After(until) {
+			delete(l.testing, name)
+		}
+	}
 	used := map[string]bool{}
 	for f, name := range mapping {
 		st, ok := states[f]
@@ -102,11 +119,14 @@ func (l *LEDs) Apply(mapping map[string]string, states map[string]ledState) {
 			continue
 		}
 		used[name] = true
+		if _, busy := l.testing[name]; busy {
+			continue
+		}
 		if cur, done := l.set[name]; done && cur == st {
 			continue
 		}
 		if _, taken := l.orig[name]; !taken {
-			l.orig[name] = currentTrigger(name)
+			l.orig[name] = savedLED(name)
 		}
 		if err := writeLED(name, st); err != nil {
 			if !l.warned[name] {
@@ -118,10 +138,34 @@ func (l *LEDs) Apply(mapping map[string]string, states map[string]ledState) {
 		l.set[name] = st
 	}
 	for name := range l.orig {
-		if !used[name] {
+		if _, busy := l.testing[name]; !used[name] && !busy {
 			l.release(name)
 		}
 	}
+}
+
+// Test blinks the lights fast for ledTestTime, so the owner can see which is
+// which. Then Apply shows them as before: what their function shows, or for a
+// light no function uses, how it was.
+func (l *LEDs) Test(names []string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	until := l.now().Add(ledTestTime)
+	var first error
+	for _, name := range names {
+		if _, taken := l.orig[name]; !taken {
+			l.orig[name] = savedLED(name)
+		}
+		if err := writeLED(name, ledFast); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		l.testing[name] = until
+		delete(l.set, name)
+	}
+	return first
 }
 
 // Reassert forgets what was written, so the next Apply writes everything
@@ -142,13 +186,21 @@ func (l *LEDs) Restore() {
 }
 
 func (l *LEDs) release(name string) {
-	trig := l.orig[name]
-	if trig == "" {
-		trig = "none"
+	o := l.orig[name]
+	if o.trigger == "" {
+		o.trigger = "none"
 	}
-	ledWrite(name, "trigger", trig)
+	ledWrite(name, "trigger", o.trigger)
+	if o.trigger == "none" && o.brightness != "" {
+		ledWrite(name, "brightness", o.brightness)
+	}
 	delete(l.orig, name)
 	delete(l.set, name)
+}
+
+func savedLED(name string) ledSaved {
+	b, _ := os.ReadFile(filepath.Join(ledsDir, name, "brightness"))
+	return ledSaved{currentTrigger(name), strings.TrimSpace(string(b))}
 }
 
 // Shown is what each function shows now, for the page.
