@@ -51,6 +51,53 @@ func TestStartupGraceThenFailSafe(t *testing.T) {
 	}
 }
 
+// The radiators also circulate by gravity, so manual Off holds without a
+// stove reading; Auto and On still run the pump as a fail-safe.
+func TestManualOffWithoutStoveReading(t *testing.T) {
+	r := newRig(t)
+	r.in.MainMode = modeOff
+	r.run(5 * time.Second)
+	if r.m.On || r.m.Hold {
+		t.Fatalf("manual off at start, before any reading: %+v", r.m)
+	}
+	r.run(2 * time.Minute)
+	r.want(false, false, "manual off with no stove sensor after the grace period")
+	if r.m.Forced || r.m.Why.Key != "c.manual_off_blind" {
+		t.Fatalf("manual off without a reading: %+v", r.m)
+	}
+	r.in.MainMode = modeAuto
+	r.run(5 * time.Second)
+	r.want(true, false, "auto without a reading runs the fail-safe")
+	if !r.m.Forced {
+		t.Fatal("fail-safe run not marked forced")
+	}
+	r.in.MainMode = modeOff
+	r.run(5 * time.Second)
+	r.want(false, false, "manual off stops the fail-safe run at once")
+	r.in.MainMode = modeOn
+	r.run(5 * time.Second)
+	r.want(true, false, "manual on without a reading")
+}
+
+// A stove sensor that dies during an overheat keeps the pump on even in
+// manual Off, until a reading shows the stove has cooled.
+func TestSensorLostWhileOverheatedStaysOn(t *testing.T) {
+	r := newRig(t)
+	r.in.MainMode = modeOff
+	r.temps(92, 25)
+	r.run(time.Minute)
+	r.want(true, false, "overheat in manual off")
+	r.in.StoveOK = false
+	r.run(10 * time.Minute)
+	r.want(true, false, "sensor lost while overheated")
+	if !r.m.Forced || r.m.Why.Key != "c.failsafe_hot" {
+		t.Fatalf("sensor lost while overheated: %+v", r.m)
+	}
+	r.temps(60, 25)
+	r.run(5 * time.Second)
+	r.want(false, false, "a cool reading ends the override; manual off again")
+}
+
 func TestMainPumpHysteresisAndMinRun(t *testing.T) {
 	r := newRig(t)
 	r.temps(71, 25)
