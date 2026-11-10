@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeLEDs makes a /sys/class/leds with the TL-WR842N v2's lights.
@@ -62,6 +63,50 @@ func TestLEDs(t *testing.T) {
 	l.Restore()
 	if got := read(t, dir, "green:lan3", "trigger"); got != "switch0" {
 		t.Errorf("stopping should give the lights back: %q", got)
+	}
+}
+
+// A test blinks a light for ledTestTime; then a mapped light shows its
+// function again and any other light goes back to how it was.
+func TestLEDTest(t *testing.T) {
+	dir := fakeLEDs(t)
+	defer func(d string) { ledsDir = d }(ledsDir)
+	ledsDir = dir
+	os.WriteFile(filepath.Join(dir, "green:wlan", "trigger"), []byte("none timer [phy0tpt]"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "green:system"), 0o755) // no trigger, left on after boot
+	os.WriteFile(filepath.Join(dir, "green:system", "trigger"), []byte("[none] timer"), 0o644)
+	os.WriteFile(filepath.Join(dir, "green:system", "brightness"), []byte("255"), 0o644)
+
+	clock := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+	l := newLEDs()
+	l.now = func() time.Time { return clock }
+	m := map[string]string{"main": "green:lan2"}
+	states := map[string]ledState{"main": ledOn}
+	l.Apply(m, states)
+	if err := l.Test([]string{"green:lan2", "green:wlan", "green:system"}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "green:system", "brightness"), []byte("0"), 0o644) // the kernel drops it with the old trigger
+	for _, n := range []string{"green:lan2", "green:wlan", "green:system"} {
+		if got := read(t, dir, n, "trigger") + " " + read(t, dir, n, "delay_on"); got != "timer 100" {
+			t.Errorf("%s under test: %q, want a fast blink", n, got)
+		}
+	}
+	clock = clock.Add(ledTestTime / 2)
+	l.Apply(m, states)
+	if read(t, dir, "green:lan2", "trigger") != "timer" || read(t, dir, "green:wlan", "trigger") != "timer" {
+		t.Error("a light was taken back before its test ended")
+	}
+	clock = clock.Add(ledTestTime)
+	l.Apply(m, states)
+	for n, want := range map[string]string{"green:lan2": "none 255", "green:wlan": "phy0tpt", "green:system": "none 255"} {
+		got := read(t, dir, n, "trigger")
+		if got == "none" {
+			got += " " + read(t, dir, n, "brightness")
+		}
+		if got != want {
+			t.Errorf("%s after the test: %q, want %q", n, got, want)
+		}
 	}
 }
 

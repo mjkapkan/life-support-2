@@ -149,7 +149,9 @@ lights are free. The controller uses them as below and leaves the WLAN light
 showing the Wi-Fi link to the main router. *Details → Router lights* shows
 which light does what, what each shows right now, and lets you choose other
 lights: OpenWrt's light names differ between versions, so check them there
-the first time.
+the first time. A button under the list for each light (and *All*) blinks it
+fast for 5 s, to see which light on the box a name belongs to; the power
+light is wired to the supply and is not on the list.
 
 | Light | Shows | Steady | Slow blink | Fast blink |
 |---|---|---|---|---|

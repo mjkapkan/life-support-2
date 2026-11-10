@@ -53,7 +53,7 @@ const (
 // remotePaths are what the remote page may change. Pairing, forgetting a
 // plug and finding a sensor by touch need someone at the hardware, and who
 // may use the remote page is decided at home, so those stay local.
-var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location", "/api/leds"}
+var remotePaths = []string{"/api/mode", "/api/settings", "/api/sensor", "/api/plug", "/api/schedule", "/api/hold", "/api/rescan", "/api/location", "/api/leds", "/api/leds/test"}
 
 // The Firebase project the remote page runs in, from cloud/project.json,
 // which the page's build uses too. Each installation sets up its own project

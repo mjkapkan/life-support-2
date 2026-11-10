@@ -43,6 +43,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/cloud/disconnect", handle(a, a.disconnectCloud))
 	mux.HandleFunc("POST /api/location", handle(a, a.setLocation))
 	mux.HandleFunc("POST /api/leds", handle(a, a.setLEDs))
+	mux.HandleFunc("POST /api/leds/test", handle(a, a.testLED))
 	if a.sim != nil {
 		mux.HandleFunc("POST /api/sim", handle(a, a.sim.control))
 	}
@@ -690,6 +691,22 @@ func localURLs(listen string) []string {
 		out = append(out, "http://"+net.JoinHostPort(ip.String(), port))
 	}
 	return out
+}
+
+// testLED blinks one light, or "all" of them, for a few seconds.
+func (a *App) testLED(req struct{ LED string }) error {
+	names := availableLEDs()
+	if req.LED != "all" {
+		if !slices.Contains(names, req.LED) {
+			return errMsg("v.leds")
+		}
+		names = []string{req.LED}
+	}
+	if err := a.leds.Test(names); err != nil {
+		return errMsg("leds.test_failed", err.Error())
+	}
+	time.AfterFunc(ledTestTime+100*time.Millisecond, a.kickControl) // show them as before straight after
+	return nil
 }
 
 // setLEDs says which router light shows what; "" leaves a function unshown.
