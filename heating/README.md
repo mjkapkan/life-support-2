@@ -57,7 +57,8 @@ A wood fire cannot be switched off, so failures fall towards moving water.
 
 | Situation | Main pump | Floor pump |
 |---|---|---|
-| No valid stove reading for 60 s | **on**, even in manual Off | off |
+| No valid stove reading for 60 s | **on**; manual Off still turns it off (the page asks first), since the radiators also circulate by gravity | off |
+| Stove sensor fails during an overheat | **on**, even in manual Off, until a reading shows it below 85 °C | off |
 | Stove ≥ 90 °C | **on**, even in manual Off or a warm house, until it is below 85 °C | normal rules |
 | No valid room reading | house target not applied | house target not applied |
 | No valid floor-return reading | normal rules | off (manual On still works) |

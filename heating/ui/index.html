@@ -487,6 +487,7 @@ const L = {
     loc_pick: 'Choose the right one:', loc_nothing: 'Nothing found. Try the town or village name.', loc_none: 'not set', loc_failed: 'The address search did not answer: {0}',
     cl_connect_help: 'Connect this controller to the remote page. The people listed can then see and change it from anywhere, after signing in with Google or an e-mail link.',
     cl_connect: 'Connect', cl_connecting: 'Connecting…', cl_disconnect: 'Disconnect',
+    off_blind_q: 'There is no stove reading, so the main pump is running to be safe. Turn it off anyway? The radiators will then run by gravity only.',
     cl_disconnect_q: 'Disconnect from the remote page? It stops working for this house; what was uploaded stays in Firebase.',
     schedule: 'Heating schedule', sch_on: 'Follow the schedule',
     sch_help: 'From each switch time on, the house target is the one set there, until the next. The −/+ buttons on the home screen change it until the next switch.',
@@ -566,6 +567,7 @@ const L = {
     loc_pick: 'Pasirinkite tinkamą:', loc_nothing: 'Nieko nerasta. Pabandykite miesto ar kaimo pavadinimą.', loc_none: 'nenustatyta', loc_failed: 'Adresų paieška neatsakė: {0}',
     cl_connect_help: 'Prijunkite šį valdiklį prie nuotolinio puslapio. Tada nurodyti žmonės galės jį matyti ir keisti iš bet kur, prisijungę su Google arba el. pašto nuoroda.',
     cl_connect: 'Prijungti', cl_connecting: 'Jungiama…', cl_disconnect: 'Atjungti',
+    off_blind_q: 'Nėra katilo matavimo, todėl pagrindinis siurblys veikia saugumo sumetimais. Vis tiek išjungti? Tada radiatoriai šils tik savitaka.',
     cl_disconnect_q: 'Atjungti nuo nuotolinio puslapio? Šiems namams jis nebeveiks; įkelti duomenys liks Firebase.',
     schedule: 'Šildymo tvarkaraštis', sch_on: 'Laikytis tvarkaraščio',
     sch_help: 'Nuo kiekvieno perjungimo laiko galioja ten nustatyta namų temperatūra, iki kito perjungimo. Mygtukai −/+ pagrindiniame ekrane ją pakeičia iki kito perjungimo.',
@@ -645,6 +647,7 @@ const L = {
     loc_pick: 'Виберіть потрібне:', loc_nothing: 'Нічого не знайдено. Спробуйте назву міста чи села.', loc_none: 'не встановлено', loc_failed: 'Пошук адрес не відповів: {0}',
     cl_connect_help: "Під'єднайте цей контролер до віддаленої сторінки. Тоді вказані люди зможуть бачити й змінювати його звідусіль, увійшовши через Google або посилання з пошти.",
     cl_connect: "Під'єднати", cl_connecting: "Під'єднання…", cl_disconnect: "Від'єднати",
+    off_blind_q: 'Немає даних з котла, тому основний насос працює з міркувань безпеки. Все одно вимкнути? Тоді радіатори грітимуться лише самопливом.',
     cl_disconnect_q: "Від'єднати від віддаленої сторінки? Для цього будинку вона перестане працювати; завантажені дані залишаться у Firebase.",
     schedule: 'Розклад опалення', sch_on: 'Дотримуватися розкладу',
     sch_help: 'З кожного часу перемикання діє встановлена там температура в будинку — до наступного перемикання. Кнопки −/+ на головному екрані змінюють її до наступного перемикання.',
@@ -1359,6 +1362,10 @@ document.addEventListener('click', async e => {
       state.settings.priority = b.dataset.prio;
       delete pending.priority;
     } else if (b.dataset.mode) {
+      const p = state.pumps.find(x => x.id === b.dataset.pump);
+      // Without a stove reading the main pump runs as a fail-safe; Off still
+      // works, since the radiators also circulate by gravity, but ask first.
+      if (p.id === 'main' && b.dataset.mode === 'off' && p.mode !== 'off' && state.stove == null && !confirm(t('off_blind_q'))) return;
       pendingMode[b.dataset.pump] = b.dataset.mode;
       renderPump(state.pumps.find(p => p.id === b.dataset.pump));
       try {

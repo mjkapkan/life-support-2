@@ -144,8 +144,18 @@ const overheatMargin = 5
 
 func (c *Controller) decideMain(in Inputs, s Settings, grace bool) Decision {
 	minRun := time.Duration(s.MinRunSec) * time.Second
-	c.overheated = in.StoveOK && (in.Stove >= s.Overheat || c.overheated && in.Stove >= s.Overheat-overheatMargin)
+	// Without a reading an overheat stays in force: the last thing known is
+	// that the stove was too hot.
+	if in.StoveOK {
+		c.overheated = in.Stove >= s.Overheat || c.overheated && in.Stove >= s.Overheat-overheatMargin
+	}
 	switch {
+	case !in.StoveOK && c.overheated:
+		return forced(on("c.failsafe_hot"))
+	case !in.StoveOK && in.MainMode == modeOff:
+		// The radiators also circulate by gravity, so the owner may keep the
+		// pump off without a reading; the page asks before it sends Off.
+		return byHand(off("c.manual_off_blind"))
 	case !in.StoveOK && grace:
 		return Decision{Hold: true, Why: M("c.wait_first_stove")}
 	case !in.StoveOK:
