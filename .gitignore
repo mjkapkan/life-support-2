@@ -1,0 +1,8 @@
+# thermometer: generated config, runtime data, builds
+.digitemprc
+temperature.txt
+history/
+*.log
+temp-sensor-app
+temp-monitor
+build_*/
